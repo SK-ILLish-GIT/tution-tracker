@@ -85,9 +85,11 @@ export function FeesScreen() {
                 summary.overdue > 0 ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
               }
             >
-              {summary.overdue > 0
-                ? `${formatMoney(summary.overdue)} overdue`
-                : `${summary.studentsOwing} students`}
+              {summary.overdue <= 0
+                ? `${summary.studentsOwing} students`
+                : summary.overdue >= summary.outstanding
+                  ? `All overdue · ${summary.studentsOwing} students`
+                  : `${formatMoney(summary.overdue)} of it overdue`}
             </div>
           </Card>
           <Card className="p-4">

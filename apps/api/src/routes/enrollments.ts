@@ -267,6 +267,47 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  // "Undo" for an enrollment made by mistake just now: only while nothing has happened under it
+  // (no attendance, no money). Its invoices are cancelled and the student goes back to waiting.
+  app.post('/enrollments/:id/undo', { preHandler: write }, async (request) => {
+    const { id } = idParams.parse(request.params);
+    const tenantId = request.tenant!.id;
+    return withTenant(app.db.app, tenantId, async (c) => {
+      const before = await loadEnrollment(c, id, true);
+      if (!before) throw notFound('Enrollment not found');
+      if (before.status !== 'active') throw badRequest('NOT_ACTIVE', 'This enrollment has ended');
+      const today = (
+        await c.query<{ today: string }>(
+          `SELECT (now() AT TIME ZONE i.timezone)::date::text AS today FROM institute i WHERE i.id = $1`,
+          [tenantId],
+        )
+      ).rows[0]!.today;
+      if (before.joined_on !== today)
+        throw conflict('TOO_LATE', 'Only an enrollment made today can be undone. Withdraw the student instead');
+      await c.query('SELECT 1 FROM invoice WHERE enrollment_id = $1 FOR UPDATE', [id]);
+      const used = await c.query(
+        `SELECT 1 FROM attendance WHERE enrollment_id = $1
+         UNION ALL SELECT 1 FROM payment p JOIN invoice i ON i.id = p.invoice_id WHERE i.enrollment_id = $1
+         UNION ALL SELECT 1 FROM payment_claim pc JOIN invoice i ON i.id = pc.invoice_id
+                    WHERE i.enrollment_id = $1 AND pc.status = 'pending'
+         LIMIT 1`,
+        [id],
+      );
+      if (used.rowCount)
+        throw conflict('IN_USE', 'Attendance or payments already exist, so this cannot be undone');
+      await c.query("UPDATE invoice SET status = 'void' WHERE enrollment_id = $1 AND status <> 'void'", [id]);
+      await c.query("UPDATE enrollment SET status = 'withdrawn', left_on = joined_on WHERE id = $1", [id]);
+      await audit(c, {
+        instituteId: tenantId,
+        actorId: request.user.sub,
+        entity: 'enrollment',
+        entityId: id,
+        action: 'enrollment.undo',
+      });
+      return { ok: true };
+    });
+  });
+
   app.post('/enrollments/:id/withdraw', { preHandler: write }, async (request) => {
     const { id } = idParams.parse(request.params);
     const body = z.object({ leftOn: date.optional() }).parse(request.body ?? {});

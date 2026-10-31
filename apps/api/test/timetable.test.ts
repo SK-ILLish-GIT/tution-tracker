@@ -134,3 +134,57 @@ describe('range for one batch', () => {
     expect(wide.statusCode).toBe(400);
   });
 });
+
+describe('undoing an enrollment', () => {
+  const unassigned = async () =>
+    (
+      (await ctx.app.inject({ method: 'GET', url: '/api/v1/students?unassigned=true', headers: bearer(t.token) })).json()
+        .students as { id: string }[]
+    ).map((s) => s.id);
+
+  it('puts a just-enrolled student back on the waiting list and cancels the invoice', async () => {
+    const stu = await newStudent(ctx, t.slug);
+    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batchId = batches.json().batches[0].id as string;
+    const enr = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/batches/${batchId}/enrollments`,
+      headers: bearer(t.token),
+      payload: { studentId: stu.id },
+    });
+    const enrollmentId = enr.json().enrollment.id as string;
+    expect(await unassigned()).not.toContain(stu.id);
+
+    const undo = await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(t.token), payload: {} });
+    expect(undo.statusCode).toBe(200);
+    expect(await unassigned()).toContain(stu.id);
+    const inv = await ctx.app.inject({ method: 'GET', url: `/api/v1/invoices?studentId=${stu.id}`, headers: bearer(t.token) });
+    expect(inv.json().invoices.every((i: { status: string }) => i.status === 'void')).toBe(true);
+    expect(
+      (await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(t.token), payload: {} })).statusCode,
+    ).toBe(400);
+  });
+
+  it('refuses once money has been recorded, and for students', async () => {
+    const stu = await newStudent(ctx, t.slug);
+    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batchId = batches.json().batches[0].id as string;
+    const enr = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/batches/${batchId}/enrollments`,
+      headers: bearer(t.token),
+      payload: { studentId: stu.id },
+    });
+    const enrollmentId = enr.json().enrollment.id as string;
+    const inv = await ctx.app.inject({ method: 'GET', url: `/api/v1/invoices?studentId=${stu.id}`, headers: bearer(t.token) });
+    const invoiceId = inv.json().invoices[0]?.id as string | undefined;
+    if (invoiceId) {
+      await ctx.app.inject({ method: 'POST', url: `/api/v1/invoices/${invoiceId}/payments`, headers: bearer(t.token), payload: { amount: 100, method: 'cash' } });
+      const res = await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(t.token), payload: {} });
+      expect(res.statusCode).toBe(409);
+    }
+    expect(
+      (await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(stu.token), payload: {} })).statusCode,
+    ).toBe(403);
+  });
+});
