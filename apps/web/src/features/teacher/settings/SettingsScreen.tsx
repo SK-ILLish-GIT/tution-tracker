@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -43,6 +45,7 @@ function Field({
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v));
 
 export function SettingsScreen() {
+  const { slug } = useParams<{ slug: string }>();
   const { request, institute } = useAuth();
   const [saved, setSaved] = useState<Settings | null>(null);
   const [f, setF] = useState<Record<keyof Settings, string> | null>(null);
@@ -170,6 +173,16 @@ export function SettingsScreen() {
             <Input id="phone" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} maxLength={20} />
           </Field>
         </div>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="font-semibold">Plan and billing</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Your slab, this month’s student count, and what you owe the platform.
+        </p>
+        <Link href={`/${slug}/teacher/settings/billing`} className="mt-2 inline-block text-sm font-medium text-primary">
+          Open plan and billing
+        </Link>
       </Card>
 
       {problems.length > 0 && (

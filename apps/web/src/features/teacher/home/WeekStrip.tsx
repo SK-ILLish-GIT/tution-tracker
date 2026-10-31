@@ -28,7 +28,7 @@ export function WeekStrip({
         return (
           <li key={d.toISOString()} className="flex-1">
             <Link
-              href={`${base}/timetable?date=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`}
+              href={`${base}/classes?date=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`}
               aria-current={isToday ? 'date' : undefined}
               className={cn(
                 'flex flex-col items-center gap-1 rounded-xl py-2 text-xs text-muted-foreground hover:bg-accent',

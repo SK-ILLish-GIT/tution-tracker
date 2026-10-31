@@ -52,3 +52,49 @@ describe('timetable range', () => {
     expect((await range(s.token, today, today)).statusCode).toBe(403);
   });
 });
+
+describe('students not in a batch, and the profile', () => {
+  it('lists students without an active batch, and the profile shows batches and invoices', async () => {
+    const stu = await newStudent(ctx, t.slug);
+    const un = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/students?unassigned=true',
+      headers: bearer(t.token),
+    });
+    expect(un.json().students.map((x: { id: string }) => x.id)).toContain(stu.id);
+
+    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batchId = batches.json().batches[0].id as string;
+    await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/batches/${batchId}/enrollments`,
+      headers: bearer(t.token),
+      payload: { studentId: stu.id },
+    });
+    const after = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/students?unassigned=true',
+      headers: bearer(t.token),
+    });
+    expect(after.json().students.map((x: { id: string }) => x.id)).not.toContain(stu.id);
+
+    const prof = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/students/${stu.id}/profile`,
+      headers: bearer(t.token),
+    });
+    expect(prof.statusCode).toBe(200);
+    expect(prof.json().enrollments).toHaveLength(1);
+    expect(prof.json().invoices.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not show another workspace’s student', async () => {
+    const stu = await newStudent(ctx, other.slug);
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/students/${stu.id}/profile`,
+      headers: bearer(t.token),
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});

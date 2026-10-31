@@ -106,3 +106,6 @@ Home · Attendance · Fees · Notices. Home loses anything that repeats those ta
 6. **Student polish** and removal of the old styles.
 
 Needs small API additions: students not in any batch, a student profile endpoint, search.
+
+## Status
+Built: five-item navigation with redirects from old URLs; Classes (week, day list, + for extra class and holiday); Batches (cards, search, Not in a batch yet, + for new batch and add student, batch tabs, student profile); Fees tabs; More with Notices and Settings (Plan and billing). Not yet: the **+ Record a payment** on Fees and **+ Post notice** on Notices (both screens still have their own forms), a shadcn rebuild of the class marking screen, Home alert for students not in a batch.

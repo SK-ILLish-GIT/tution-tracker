@@ -146,7 +146,7 @@ export const weekdayOf = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`).g
 
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
   weekday,
-  startTime: '17:00',
+  startTime: '23:00',
   durationMin: 60,
 }));
 

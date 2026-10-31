@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { Field, formToObject } from '@/components/Field';
 import styles from '@/components/ui.module.css';
@@ -26,6 +28,7 @@ type Panel = 'fee' | 'transfer' | null;
 
 export function EnrollmentRow({ enrollment: e, otherBatches, canWrite, run }: Props) {
   const { request } = useAuth();
+  const { slug } = useParams<{ slug: string }>();
   const [panel, setPanel] = useState<Panel>(null);
   const [mode, setMode] = useState<'batch' | 'discount' | 'custom'>(
     e.feeOverride != null ? 'custom' : e.discountAmount != null ? 'discount' : 'batch',
@@ -74,7 +77,9 @@ export function EnrollmentRow({ enrollment: e, otherBatches, canWrite, run }: Pr
   return (
     <li className={styles.listItem}>
       <div>
-        <strong>{e.student.fullName}</strong>
+        <strong>
+          <Link href={`/${slug}/teacher/students/${e.student.id}`}>{e.student.fullName}</Link>
+        </strong>
         <div className={styles.muted}>
           {e.student.email}
           {e.student.phone ? ` · ${e.student.phone}` : ''}

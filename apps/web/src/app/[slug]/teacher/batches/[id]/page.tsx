@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Field, FormError, formToObject } from '@/components/Field';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import styles from '@/components/ui.module.css';
 import { describeError } from '@/lib/api';
@@ -52,6 +53,8 @@ export default function BatchDetail() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const params = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') ?? 'students');
 
   const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
 
@@ -176,6 +179,60 @@ export default function BatchDetail() {
         </p>
       ))}
 
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="students">Students</TabsTrigger>
+          <TabsTrigger value="classes">Classes</TabsTrigger>
+          <TabsTrigger value="register">Register</TabsTrigger>
+          <TabsTrigger value="details">Details</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="students">
+          <section className={styles.stack} aria-labelledby="students-heading">
+            <h2 id="students-heading">Students ({enrollments.length})</h2>
+            {editable && (
+              <EnrollPicker
+                batchId={id}
+                onEnrolled={(w) => {
+                  setWarnings(w);
+                  void load();
+                }}
+                onError={setError}
+              />
+            )}
+            {enrollments.length === 0 ? (
+              <p className={styles.muted}>No students enrolled yet.</p>
+            ) : (
+              <ul className={styles.list}>
+                {enrollments.map((e) => (
+                  <EnrollmentRow
+                    key={e.id}
+                    enrollment={e}
+                    otherBatches={otherBatches}
+                    canWrite={editable}
+                    run={run}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        </TabsContent>
+
+        <TabsContent value="classes">
+          <SessionsPanel
+            slug={slug}
+            batchId={id}
+            sessions={sessions}
+            canWrite={editable}
+            onChanged={() => void load()}
+          />
+        </TabsContent>
+
+        <TabsContent value="register">
+          <AttendanceSummary batchId={id} />
+        </TabsContent>
+
+        <TabsContent value="details">
       {editing ? (
         <form className={styles.form} onSubmit={saveDetails}>
           <Field label="Batch name" name="name" required defaultValue={batch.name} />
@@ -240,44 +297,8 @@ export default function BatchDetail() {
         )}
       </section>
 
-      <SessionsPanel
-        slug={slug}
-        batchId={id}
-        sessions={sessions}
-        canWrite={editable}
-        onChanged={() => void load()}
-      />
-
-      <AttendanceSummary batchId={id} />
-
-      <section className={styles.stack} aria-labelledby="students-heading">
-        <h2 id="students-heading">Students ({enrollments.length})</h2>
-        {editable && (
-          <EnrollPicker
-            batchId={id}
-            onEnrolled={(w) => {
-              setWarnings(w);
-              void load();
-            }}
-            onError={setError}
-          />
-        )}
-        {enrollments.length === 0 ? (
-          <p className={styles.muted}>No students enrolled yet.</p>
-        ) : (
-          <ul className={styles.list}>
-            {enrollments.map((e) => (
-              <EnrollmentRow
-                key={e.id}
-                enrollment={e}
-                otherBatches={otherBatches}
-                canWrite={editable}
-                run={run}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

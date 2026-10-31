@@ -47,6 +47,7 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         q: z.string().trim().max(100).optional(),
         status: z.enum(['active', 'inactive']).optional(),
         notInBatch: z.string().uuid().optional(),
+        unassigned: z.enum(['true']).optional(),
         page: z.coerce.number().int().min(1).default(1),
         pageSize: z.coerce.number().int().min(1).max(100).default(25),
       })
@@ -59,14 +60,16 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         AND ($2::text IS NULL OR u.status = $2)
         AND ($3::uuid IS NULL OR NOT EXISTS (
               SELECT 1 FROM enrollment e
-               WHERE e.student_id = u.id AND e.batch_id = $3 AND e.status = 'active'))`;
-      const params = [like, q.status ?? null, q.notInBatch ?? null];
+               WHERE e.student_id = u.id AND e.batch_id = $3 AND e.status = 'active'))
+        AND ($4::boolean IS NOT TRUE OR (u.status = 'active' AND NOT EXISTS (
+              SELECT 1 FROM enrollment e WHERE e.student_id = u.id AND e.status = 'active')))`;
+      const params = [like, q.status ?? null, q.notInBatch ?? null, q.unassigned === 'true'];
       const total = await c.query<{ n: number }>(
         `SELECT count(*) AS n FROM app_user u ${where}`,
         params,
       );
       const { rows } = await c.query<StudentRow>(
-        `${SELECT} ${where} ORDER BY u.full_name, u.created_at LIMIT $4 OFFSET $5`,
+        `${SELECT} ${where} ORDER BY u.full_name, u.created_at LIMIT $5 OFFSET $6`,
         [...params, q.pageSize, (q.page - 1) * q.pageSize],
       );
       return {
@@ -94,6 +97,43 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         [id],
       );
       return { student: present(rows[0]), enrollments: enrollments.rows };
+    });
+  });
+
+  // Everything the teacher wants on one student: batches with attendance, invoices and payments.
+  app.get('/students/:id/profile', { preHandler: read }, async (request) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return withTenant(app.db.app, request.tenant!.id, async (c) => {
+      const { rows } = await c.query<StudentRow>(
+        `${SELECT} WHERE u.id = $1 AND u.role = 'student'`,
+        [id],
+      );
+      if (!rows[0]) throw notFound('Student not found');
+      const enrollments = await c.query(
+        `SELECT e.id, e.batch_id AS "batchId", b.name AS "batchName", e.status,
+                e.joined_on AS "joinedOn", e.left_on AS "leftOn",
+                count(a.id) FILTER (WHERE a.status = 'present' AND s.status = 'held')::int AS present,
+                count(a.id) FILTER (WHERE a.status = 'absent' AND s.status = 'held')::int AS absent
+           FROM enrollment e
+           JOIN batch b ON b.id = e.batch_id
+           LEFT JOIN attendance a ON a.enrollment_id = e.id AND (a.source <> 'self_checkin' OR a.confirmed)
+           LEFT JOIN session s ON s.id = a.session_id
+          WHERE e.student_id = $1
+          GROUP BY e.id, b.name ORDER BY e.joined_on DESC`,
+        [id],
+      );
+      const invoices = await c.query(
+        `SELECT i.id, b.name AS "batchName", i.kind, i.period, i.amount_due AS "amountDue",
+                i.due_date AS "dueDate", i.status,
+                coalesce((SELECT sum(p.amount) FROM payment p WHERE p.invoice_id = i.id), 0)::bigint AS paid
+           FROM invoice i
+           JOIN enrollment e ON e.id = i.enrollment_id
+           JOIN batch b ON b.id = e.batch_id
+          WHERE e.student_id = $1 AND i.status <> 'void'
+          ORDER BY i.period DESC NULLS LAST, i.created_at DESC LIMIT 60`,
+        [id],
+      );
+      return { student: present(rows[0]), enrollments: enrollments.rows, invoices: invoices.rows };
     });
   });
 

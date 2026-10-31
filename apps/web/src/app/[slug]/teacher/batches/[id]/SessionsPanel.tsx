@@ -105,7 +105,7 @@ export function SessionsPanel({ slug, batchId, sessions, canWrite, onChanged }: 
                   </span>
                 ) : (
                   <>
-                    <Link className={styles.secondary} href={`/${slug}/teacher/sessions/${s.id}`}>
+                    <Link className={styles.secondary} href={`/${slug}/teacher/classes/${s.id}`}>
                       {s.status === 'held' ? 'Review' : 'Attendance'}
                     </Link>
                     {canWrite && s.status === 'scheduled' && (

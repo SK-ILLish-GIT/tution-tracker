@@ -116,7 +116,7 @@ export function TeacherHome({ name }: { name: string }) {
       icon: ClipboardList,
       tone: 'text-muted-foreground',
       text: `${unmarked.length} past class${unmarked.length > 1 ? 'es' : ''} not marked`,
-      href: `${base}/sessions/${unmarked[0]!.id}`,
+      href: `${base}/classes/${unmarked[0]!.id}`,
     });
 
   const nextLater = Object.entries(nextClass)
@@ -183,7 +183,7 @@ export function TeacherHome({ name }: { name: string }) {
               return (
                 <li key={s.id}>
                   <Link
-                    href={`${base}/sessions/${s.id}`}
+                    href={`${base}/classes/${s.id}`}
                     className="flex items-center gap-3 rounded-xl px-2 py-2 text-foreground hover:bg-accent"
                   >
                     <span

@@ -42,6 +42,17 @@ const nextConfig = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];
   },
+  // Teacher pages that moved (see docs/14-teacher-app-map.md). Old links and notification links keep working.
+  async redirects() {
+    const t = '/:slug/teacher';
+    return [
+      { source: `${t}/timetable`, destination: `${t}/classes`, permanent: false },
+      { source: `${t}/sessions/:id`, destination: `${t}/classes/:id`, permanent: false },
+      { source: `${t}/holidays`, destination: `${t}/classes`, permanent: false },
+      { source: `${t}/students`, destination: `${t}/batches`, permanent: false },
+      { source: `${t}/billing`, destination: `${t}/settings/billing`, permanent: false },
+    ];
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

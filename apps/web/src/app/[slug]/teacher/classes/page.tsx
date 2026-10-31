@@ -1,10 +1,10 @@
 import { Suspense } from 'react';
-import { TimetableScreen } from '@/features/teacher/timetable/TimetableScreen';
+import { ClassesScreen } from '@/features/teacher/classes/ClassesScreen';
 
 export default function Page() {
   return (
     <Suspense>
-      <TimetableScreen />
+      <ClassesScreen />
     </Suspense>
   );
 }

@@ -1,14 +1,11 @@
 import {
   BookOpen,
   CalendarDays,
-  CalendarOff,
   CheckSquare,
   CreditCard,
   Home,
   Megaphone,
-  Receipt,
   Settings,
-  Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/lib/paths';
@@ -24,13 +21,10 @@ export interface NavItem {
 export const NAV: Record<Role, NavItem[]> = {
   teacher: [
     { href: '', label: 'Home', icon: Home, tab: true },
+    { href: '/classes', label: 'Classes', icon: CalendarDays, tab: true },
     { href: '/batches', label: 'Batches', icon: BookOpen, tab: true },
     { href: '/fees', label: 'Fees', icon: CreditCard, tab: true },
-    { href: '/timetable', label: 'Timetable', icon: CalendarDays },
-    { href: '/students', label: 'Students', icon: Users },
     { href: '/notices', label: 'Notices', icon: Megaphone },
-    { href: '/holidays', label: 'Holidays', icon: CalendarOff },
-    { href: '/billing', label: 'Billing', icon: Receipt },
     { href: '/settings', label: 'Settings', icon: Settings },
   ],
   student: [

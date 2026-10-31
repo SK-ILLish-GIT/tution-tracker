@@ -1,15 +1,17 @@
 'use client';
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { AddSheet } from './AddSheet';
 
 interface Item {
   id: string;
@@ -41,7 +43,7 @@ function weekOf(d: Date): Date[] {
 }
 
 // A week at a glance: pick a day to see its classes.
-export function TimetableScreen() {
+export function ClassesScreen() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
   const params = useSearchParams();
@@ -54,16 +56,32 @@ export function TimetableScreen() {
   const to = iso(days[6]!);
 
   const [items, setItems] = useState<Item[] | null>(null);
+  const [holidays, setHolidays] = useState<{ id: string; date: string; name: string; batchId: string | null }[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     setItems(null);
     request<{ sessions: Item[] }>(`/sessions/range?from=${from}&to=${to}`)
       .then((r) => setItems(r.sessions))
       .catch((err) => setError(describeError(err)));
-  }, [request, from, to]);
+    request<{ holidays: typeof holidays }>(`/holidays?from=${from}`)
+      .then((r) => setHolidays(r.holidays.filter((h) => h.date <= to)))
+      .catch(() => undefined);
+  }, [request, from, to, reload]);
 
-  const go = (date: string) => router.push(`/${slug}/teacher/timetable?date=${date}`);
+  async function removeHoliday(id: string) {
+    try {
+      await request(`/holidays/${id}`, { method: 'DELETE' });
+      toast.success('Holiday removed. Classes are back');
+      setReload((n) => n + 1);
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  }
+
+  const go = (date: string) => router.push(`/${slug}/teacher/classes?date=${date}`);
   const shift = (n: number) => {
     const d = parse(selected);
     d.setDate(d.getDate() + n);
@@ -115,6 +133,18 @@ export function TimetableScreen() {
       <h2 className="font-semibold">
         {parse(selected).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
       </h2>
+      {holidays
+        .filter((h) => h.date === selected)
+        .map((h) => (
+          <div key={h.id} className="flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm text-accent-foreground">
+            <span>
+              Holiday: {h.name} · {h.batchId ? 'one batch' : 'all batches'}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => removeHoliday(h.id)}>
+              Remove
+            </Button>
+          </div>
+        ))}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {items === null ? (
         <Skeleton className="h-32 w-full rounded-xl" />
@@ -125,7 +155,7 @@ export function TimetableScreen() {
           {dayItems.map((s) => (
             <li key={s.id}>
               <Link
-                href={`/${slug}/teacher/sessions/${s.id}`}
+                href={`/${slug}/teacher/classes/${s.id}`}
                 className="flex items-center gap-3 rounded-xl border bg-card px-3 py-3 text-foreground hover:bg-accent"
               >
                 <div className="w-20 text-sm font-medium">{clock(s.startsAt)}</div>
@@ -151,6 +181,20 @@ export function TimetableScreen() {
           ))}
         </ul>
       )}
+      <Button
+        size="icon"
+        aria-label="Add class or holiday"
+        onClick={() => setAdding(true)}
+        className="fixed bottom-20 right-4 z-20 h-14 w-14 rounded-full shadow-lg md:bottom-8 md:right-8"
+      >
+        <Plus className="h-6 w-6" />
+      </Button>
+      <AddSheet
+        open={adding}
+        onOpenChange={setAdding}
+        date={selected}
+        onDone={() => setReload((n) => n + 1)}
+      />
     </div>
   );
 }

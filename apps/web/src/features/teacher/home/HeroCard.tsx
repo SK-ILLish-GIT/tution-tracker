@@ -49,7 +49,7 @@ export function HeroCard({ cls, base, now }: { cls: HeroClass; base: string; now
         )}
       </p>
       <Button asChild variant="secondary" size="lg" className="mt-4 w-full font-semibold">
-        <Link href={`${base}/sessions/${cls.id}`}>Take attendance</Link>
+        <Link href={`${base}/classes/${cls.id}`}>Take attendance</Link>
       </Button>
     </section>
   );
