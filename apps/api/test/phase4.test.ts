@@ -26,7 +26,7 @@ beforeAll(async () => {
 afterAll(() => ctx.close());
 
 const call = (
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   token: string,
   payload?: unknown,
@@ -296,6 +296,33 @@ describe('notices', () => {
     expect((await titles(a.student.token)).sort()).toEqual(['Holiday on Friday', 'Test on Monday']);
     expect(await titles(b.student.token)).toEqual(['Holiday on Friday']);
     expect(await titles(t.token)).toHaveLength(2);
+  });
+
+  it('lets the teacher edit a notice, marks it edited, and stops students editing', async () => {
+    const t = await approvedTeacher(ctx, adminToken);
+    const a = await enrolled(t, { name: 'Edit batch' });
+    const made = await call('POST', '/notices', t.token, { title: 'Test on Mondy', body: 'Chapters 1 to 3.' });
+    const id = made.json().notice.id as string;
+    const res = await call('PATCH', `/notices/${id}`, t.token, { title: 'Test on Monday' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().notice).toMatchObject({ title: 'Test on Monday', body: 'Chapters 1 to 3.' });
+    expect(res.json().notice.editedAt).not.toBeNull();
+    expect((await call('PATCH', `/notices/${id}`, a.student.token, { title: 'x' })).statusCode).toBe(403);
+    expect((await call('PATCH', `/notices/${id}`, t.token, { title: '' })).statusCode).toBe(400);
+    expect((await call('PATCH', `/notices/${id}`, t.token, { batchId: a.batchId })).statusCode).toBe(400);
+  });
+
+  it('flags notices as new for a student until they open the page', async () => {
+    const t = await approvedTeacher(ctx, adminToken);
+    const a = await enrolled(t, { name: 'New chip batch' });
+    await call('POST', '/notices', t.token, { title: 'Fresh', body: 'Just posted.' });
+    const first = (await call('GET', '/notices', a.student.token)).json().notices;
+    expect(first.map((n: { isNew: boolean }) => n.isNew)).toEqual([true]);
+    expect((await call('POST', '/notices/seen', a.student.token)).statusCode).toBe(204);
+    const second = (await call('GET', '/notices', a.student.token)).json().notices;
+    expect(second.map((n: { isNew: boolean }) => n.isNew)).toEqual([false]);
+    const teacherView = (await call('GET', '/notices', t.token)).json().notices;
+    expect(teacherView[0].isNew).toBe(false);
   });
 
   it('keeps students from posting or deleting, and validates input', async () => {

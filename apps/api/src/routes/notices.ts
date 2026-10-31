@@ -19,10 +19,11 @@ interface NoticeRow {
   body: string;
   author_name: string;
   created_at: Date;
+  edited_at: Date | null;
 }
 
 const SELECT = `
-  SELECT n.id, n.batch_id, b.name AS batch_name, n.title, n.body, u.full_name AS author_name, n.created_at
+  SELECT n.id, n.batch_id, b.name AS batch_name, n.title, n.body, u.full_name AS author_name, n.created_at, n.edited_at
     FROM notice n
     LEFT JOIN batch b ON b.id = n.batch_id
     JOIN app_user u ON u.id = n.author_id`;
@@ -35,6 +36,7 @@ const present = (n: NoticeRow) => ({
   body: n.body,
   author: n.author_name,
   createdAt: n.created_at,
+  editedAt: n.edited_at,
 });
 
 // One-way announcements: to a single batch, or to everyone in the workspace.
@@ -101,13 +103,65 @@ export async function noticeRoutes(app: FastifyInstance): Promise<void> {
         `${SELECT} ${where} ORDER BY n.created_at DESC LIMIT $4 OFFSET $5`,
         [...params, q.pageSize, (q.page - 1) * q.pageSize],
       );
+      // A student's "New" chip: notices posted since they last opened the page.
+      const seen = await c.query<{ at: Date }>(
+        'SELECT notices_seen_at AS at FROM app_user WHERE id = $1',
+        [request.user.sub],
+      );
+      const seenAt = seen.rows[0]?.at ?? new Date();
       return {
-        notices: rows.map(present),
+        notices: rows.map((n) => ({
+          ...present(n),
+          isNew: !isTeacher && n.created_at > seenAt,
+        })),
         page: q.page,
         pageSize: q.pageSize,
         total: total.rows[0]!.n,
       };
     });
+  });
+
+  // Correct a typo or a date. Students are not notified again; the notice shows "edited".
+  app.patch('/notices/:id', { preHandler: write }, async (request) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const body = z
+      .object({
+        title: z.string().trim().min(1).max(120).optional(),
+        body: z.string().trim().min(1).max(2000).optional(),
+      })
+      .strict()
+      .parse(request.body);
+    const tenantId = request.tenant!.id;
+    const notice = await withTenant(app.db.app, tenantId, async (c) => {
+      const before = await c.query<{ title: string; body: string }>(
+        'SELECT title, body FROM notice WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      if (!before.rows[0]) throw notFound('Notice not found');
+      await c.query(
+        'UPDATE notice SET title = $2, body = $3, edited_at = now() WHERE id = $1',
+        [id, body.title ?? before.rows[0].title, body.body ?? before.rows[0].body],
+      );
+      await audit(c, {
+        instituteId: tenantId,
+        actorId: request.user.sub,
+        entity: 'notice',
+        entityId: id,
+        action: 'notice.update',
+        before: before.rows[0],
+        after: body,
+      });
+      return (await c.query<NoticeRow>(`${SELECT} WHERE n.id = $1`, [id])).rows[0]!;
+    });
+    return { notice: present(notice) };
+  });
+
+  // Called when someone opens the notices page, so "New" only shows once.
+  app.post('/notices/seen', { preHandler: [tenantGuard] }, async (request, reply) => {
+    await withTenant(app.db.app, request.tenant!.id, (c) =>
+      c.query('UPDATE app_user SET notices_seen_at = now() WHERE id = $1', [request.user.sub]),
+    );
+    return reply.code(204).send();
   });
 
   app.delete('/notices/:id', { preHandler: write }, async (request, reply) => {

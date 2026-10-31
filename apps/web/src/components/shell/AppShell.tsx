@@ -1,17 +1,8 @@
 'use client';
 
-import { MoreHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+import { useEffect } from 'react';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
 import { basePath, type Role } from '@/lib/paths';
@@ -48,7 +39,6 @@ export function AppShell({ role, children }: { role: Role; children: React.React
   const pathname = usePathname();
   const router = useRouter();
   const { loading, user, institute } = useAuth();
-  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -67,8 +57,6 @@ export function AppShell({ role, children }: { role: Role; children: React.React
   const base = basePath(slug, role);
   const items = NAV[role];
   const tabs = items.filter((i) => i.tab);
-  const more = items.filter((i) => !i.tab);
-  const moreActive = more.some((i) => isActive(pathname, base, i.href));
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
@@ -142,43 +130,7 @@ export function AppShell({ role, children }: { role: Role; children: React.React
             </Link>
           );
         })}
-        {more.length > 0 && (
-          <button
-            onClick={() => setMoreOpen(true)}
-            className={cn(
-              'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium',
-              moreActive ? 'text-primary' : 'text-muted-foreground',
-            )}
-          >
-            <MoreHorizontal className="h-5 w-5" />
-            More
-          </button>
-        )}
       </nav>
-
-      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" className="rounded-t-2xl">
-          <SheetHeader>
-            <SheetTitle>More</SheetTitle>
-            <SheetDescription className="sr-only">Other screens</SheetDescription>
-          </SheetHeader>
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            {more.map(({ href, label, icon: Icon }) => (
-              <Button
-                key={href}
-                asChild
-                variant="secondary"
-                className="h-auto flex-col gap-1 py-4"
-                onClick={() => setMoreOpen(false)}
-              >
-                <Link href={base + href}>
-                  <Icon className="h-5 w-5" /> {label}
-                </Link>
-              </Button>
-            ))}
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

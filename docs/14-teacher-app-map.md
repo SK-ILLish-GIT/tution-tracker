@@ -109,3 +109,6 @@ Needs small API additions: students not in any batch, a student profile endpoint
 
 ## Status
 Built: five-item navigation with redirects from old URLs; Classes (week, day list, + for extra class and holiday); Batches (cards, search, Not in a batch yet, + for new batch and add student, batch tabs, student profile); Fees tabs; More with Notices and Settings (Plan and billing). Not yet: the **+ Record a payment** on Fees and **+ Post notice** on Notices (both screens still have their own forms), a shadcn rebuild of the class marking screen, Home alert for students not in a batch.
+
+## Update: no More menu
+The phone bar is **Home · Classes · Batches · Fees · Notices** (no More). **Profile**, **Settings** and a light/dark switch live in the avatar menu at the top right, with Sign out below them. The Profile page is read-only for now.
