@@ -198,3 +198,6 @@ The API and its 185 tests do not change except for the small new endpoints in se
 - The command palette is **teacher-only**.
 - The Timetable page is teacher-only; students see their next class on Home.
 - Platform pages keep their current layout, so they are the last thing recoloured.
+
+## Settings page (added in 6b)
+Under More: **Attendance alerts** (warning % and serious %, default 75 and 50), **Fees** (due day, 1–28, applies to new invoices), **Classes** (days attendance stays editable, 0–60) and **Workspace** (name, subject, contact phone). API: `GET`/`PATCH /api/v1/settings` (teacher only, audited). The Home "Needs attention" row counts students below the *serious* level, one row per batch.

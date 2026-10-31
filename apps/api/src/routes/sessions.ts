@@ -128,6 +128,43 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
   const read = [tenantGuard, teacherOnly];
   const write = [tenantGuard, teacherOnly, approvedOnly];
 
+  // Teacher: every class in a date range (workspace timezone), for the timetable. At most 14 days.
+  app.get('/sessions/range', { preHandler: read }, async (request) => {
+    const q = z
+      .object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+      .parse(request.query);
+    if (q.to < q.from || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 > 13)
+      throw badRequest('INVALID_RANGE', 'Choose a range of at most 14 days');
+    return withTenant(app.db.app, request.tenant!.id, async (c) => {
+      const { rows } = await c.query(
+        `SELECT s.id, s.batch_id, b.name AS batch_name, s.starts_at, s.ends_at, s.status, s.cancel_reason,
+                to_char(s.starts_at AT TIME ZONE i.timezone, 'YYYY-MM-DD') AS day,
+                (SELECT count(*) FROM attendance a WHERE a.session_id = s.id AND a.status = 'present')::int AS present,
+                (SELECT count(*) FROM enrollment e WHERE e.batch_id = s.batch_id AND e.status = 'active')::int AS enrolled
+           FROM session s
+           JOIN batch b ON b.id = s.batch_id AND b.status = 'active'
+           JOIN institute i ON i.id = s.institute_id
+          WHERE (s.starts_at AT TIME ZONE i.timezone)::date BETWEEN $1::date AND $2::date
+          ORDER BY s.starts_at`,
+        [q.from, q.to],
+      );
+      return {
+        sessions: rows.map((r) => ({
+          id: r.id,
+          batchId: r.batch_id,
+          batchName: r.batch_name,
+          startsAt: r.starts_at,
+          endsAt: r.ends_at,
+          status: r.status,
+          cancelReason: r.cancel_reason,
+          day: r.day,
+          present: r.present,
+          enrolled: r.enrolled,
+        })),
+      };
+    });
+  });
+
   // Teacher: a class and its roster with each student's current mark.
   app.get('/sessions/:id', { preHandler: read }, async (request) => {
     const { id } = idParams.parse(request.params);

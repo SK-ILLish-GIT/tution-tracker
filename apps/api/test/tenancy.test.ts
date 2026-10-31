@@ -57,13 +57,21 @@ describe('cross-tenant isolation (row-level security)', () => {
     ).rejects.toThrow(/row-level security|violates/i);
   });
 
-  it("cannot update any institute row, its own or another tenant's", async () => {
-    // The application role has no UPDATE right on institute at all (only the platform role changes
-    // approval and suspension), which is stricter than row-level security alone.
-    for (const target of [a.instituteId, b.instituteId]) {
+  it('lets a workspace change its own settings columns, and nothing else or anyone else’s', async () => {
+    const own = await withTenant(ctx.db.app, a.instituteId, (c) =>
+      c.query("UPDATE institute SET name = 'Renamed' WHERE id = $1", [a.instituteId]),
+    );
+    expect(own.rowCount).toBe(1);
+    // Row-level security hides the other tenant's row, so nothing is updated.
+    const other = await withTenant(ctx.db.app, a.instituteId, (c) =>
+      c.query("UPDATE institute SET name = 'hijacked' WHERE id = $1", [b.instituteId]),
+    );
+    expect(other.rowCount).toBe(0);
+    // Approval, suspension and the web address stay with the platform role.
+    for (const set of ["status = 'active'", "approval_status = 'approved'", "slug = 'taken-slug'"]) {
       await expect(
         withTenant(ctx.db.app, a.instituteId, (c) =>
-          c.query("UPDATE institute SET name = 'hijacked' WHERE id = $1", [target]),
+          c.query(`UPDATE institute SET ${set} WHERE id = $1`, [a.instituteId]),
         ),
       ).rejects.toThrow(/permission denied/i);
     }

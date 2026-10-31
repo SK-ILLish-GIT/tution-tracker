@@ -22,11 +22,12 @@ export async function attendanceReportRoutes(app: FastifyInstance): Promise<void
         present: number;
         absent: number;
         threshold: number;
+        serious: number;
       }>(
         `SELECT u.id AS student_id, u.full_name, b.id AS batch_id, b.name AS batch_name,
                 count(*) FILTER (WHERE a.status = 'present') AS present,
                 count(*) FILTER (WHERE a.status = 'absent') AS absent,
-                i.low_attendance_pct AS threshold
+                i.low_attendance_pct AS threshold, i.serious_attendance_pct AS serious
            FROM enrollment e
            JOIN app_user u ON u.id = e.student_id
            JOIN batch b ON b.id = e.batch_id AND b.status = 'active'
@@ -34,13 +35,14 @@ export async function attendanceReportRoutes(app: FastifyInstance): Promise<void
            JOIN attendance a ON a.enrollment_id = e.id
            JOIN session s ON s.id = a.session_id
           WHERE e.status = 'active' AND ${COUNTED}
-          GROUP BY u.id, u.full_name, b.id, b.name, i.low_attendance_pct
+          GROUP BY u.id, u.full_name, b.id, b.name, i.low_attendance_pct, i.serious_attendance_pct
          HAVING count(*) > 0
             AND count(*) FILTER (WHERE a.status = 'present') * 100.0 / count(*) < i.low_attendance_pct
           ORDER BY count(*) FILTER (WHERE a.status = 'present') * 1.0 / count(*), u.full_name`,
       );
       return {
         threshold: rows[0]?.threshold ?? null,
+        seriousThreshold: rows[0]?.serious ?? null,
         students: rows.map((r) => ({
           studentId: r.student_id,
           fullName: r.full_name,

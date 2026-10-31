@@ -15,13 +15,13 @@
     --primary-foreground: 0 0% 100%;
     --secondary: 220 20% 96%;
     --secondary-foreground: 215 22% 12%;
-    --muted: 220 20% 96%;
+    --ui-muted: 220 20% 96%;
     --muted-foreground: 215 12% 38%;
-    --accent: 224 100% 96%;
+    --ui-accent: 224 100% 96%;
     --accent-foreground: 226 70% 35%;
     --destructive: 4 74% 40%;
     --destructive-foreground: 0 0% 100%;
-    --border: 216 16% 89%;
+    --ui-border: 216 16% 89%;
     /* Edge of an input or outline button: 3:1 against the page. */
     --input: 215 11% 48%;
     --ring: 226 82% 55%;
@@ -40,13 +40,13 @@
     --primary-foreground: 215 22% 8%;
     --secondary: 215 18% 15%;
     --secondary-foreground: 215 25% 95%;
-    --muted: 215 18% 15%;
+    --ui-muted: 215 18% 15%;
     --muted-foreground: 215 14% 66%;
-    --accent: 224 40% 20%;
+    --ui-accent: 224 40% 20%;
     --accent-foreground: 224 100% 85%;
     --destructive: 5 100% 75%;
     --destructive-foreground: 215 22% 8%;
-    --border: 215 16% 19%;
+    --ui-border: 215 16% 19%;
     --input: 215 11% 48%;
     --ring: 226 100% 74%;
     --success: 148 60% 58%;
@@ -107,15 +107,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-a {
-  color: var(--accent);
+@layer base {
+  a {
+    color: var(--accent);
+  }
 }
 
-h1,
-h2,
-h3 {
-  line-height: 1.2;
-  margin: 0 0 0.5rem;
+@layer base {
+  h1,
+  h2,
+  h3 {
+    line-height: 1.2;
+    margin: 0 0 0.5rem;
+  }
 }
 
 .sr-only {
