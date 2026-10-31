@@ -1,25 +1,41 @@
 'use client';
 
+import { ArrowLeft, MoreVertical, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Field, FormError, formToObject } from '@/components/Field';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import styles from '@/components/ui.module.css';
 import { describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import {
-  describeSchedule,
   formatMoney,
+  scheduleText,
   paiseToRupees,
   rupeesToPaise,
   type ScheduleRule,
 } from '@/lib/format';
-import { AttendanceSummary } from './AttendanceSummary';
 import { EnrollmentRow, type Enrollment } from './EnrollmentRow';
 import { EnrollPicker } from './EnrollPicker';
-import { SessionsPanel, type SessionItem } from './SessionsPanel';
+import { BatchClassesTab } from '@/features/teacher/batches/BatchClassesTab';
 
 interface Batch {
   id: string;
@@ -48,28 +64,32 @@ export default function BatchDetail() {
   const [rules, setRules] = useState<ScheduleRule[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [otherBatches, setOtherBatches] = useState<Batch[]>([]);
-  const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [warnings, setWarnings] = useState<Warning[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [search, setSearch] = useState('');
+  const [manage, setManage] = useState<Enrollment | null>(null);
+  const [adding, setAdding] = useState(false);
   const params = useSearchParams();
-  const [tab, setTab] = useState(params.get('tab') ?? 'students');
+  const [tab, setTab] = useState(
+    ['students', 'classes', 'details'].includes(params.get('tab') ?? '')
+      ? params.get('tab')!
+      : 'students',
+  );
 
   const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
 
   const load = useCallback(async () => {
     try {
-      const [b, e, s, all] = await Promise.all([
+      const [b, e, all] = await Promise.all([
         request<{ batch: Batch }>(`/batches/${id}`),
         request<{ enrollments: Enrollment[] }>(`/batches/${id}/enrollments`),
-        request<{ sessions: SessionItem[] }>(`/batches/${id}/sessions`),
         request<{ batches: Batch[] }>('/batches?status=active'),
       ]);
       setBatch(b.batch);
       setRules(b.batch.schedule);
       setEnrollments(e.enrollments);
-      setSessions(s.sessions);
       setOtherBatches(all.batches.filter((x) => x.id !== id));
     } catch (err) {
       setError(describeError(err));
@@ -145,27 +165,96 @@ export default function BatchDetail() {
   }
 
   const archived = batch.status === 'archived';
+  const pcts = enrollments
+    .map((e) => e.attendancePct)
+    .filter((x): x is number => typeof x === 'number');
+  const avgAtt = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null;
+  const totalDue = enrollments.reduce((n, e) => n + (e.dueAmount ?? 0), 0);
+  const needle = search.trim().toLowerCase();
+  const shown = needle
+    ? enrollments.filter((e) => e.student.fullName.toLowerCase().includes(needle))
+    : enrollments;
   const editable = canWrite && !archived;
 
   return (
     <>
-      <p>
-        <Link href={`/${slug}/teacher/batches`}>← All batches</Link>
-      </p>
-      <div className={styles.row}>
-        <h1>
-          {batch.name} {archived && <span className={styles.badge}>Archived</span>}
-        </h1>
-        {editable && (
-          <span className={styles.row}>
-            <button className={styles.secondary} onClick={() => setEditing((v) => !v)}>
-              {editing ? 'Cancel editing' : 'Edit details'}
-            </button>
-            <button className={styles.secondary} onClick={archive}>
-              Archive
-            </button>
-          </span>
-        )}
+      <header className="mb-4 flex items-center gap-2">
+        <Button variant="ghost" size="icon" aria-label="Back to batches" asChild>
+          <Link href={`/${slug}/teacher/batches`}>
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+        </Button>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg font-semibold leading-tight">
+            {batch.name}{' '}
+            {archived && (
+              <span className="text-xs font-normal text-muted-foreground">(archived)</span>
+            )}
+          </h1>
+          <p className="truncate text-xs text-muted-foreground">
+            {scheduleText(batch.schedule)} · {formatMoney(batch.monthlyFee)}/mo
+          </p>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="More">
+              <MoreVertical className="h-5 w-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {editable && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  setTab('details');
+                  setEditing(true);
+                }}
+              >
+                Edit details
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              onSelect={() => {
+                void navigator.clipboard?.writeText(`${window.location.origin}/${slug}`);
+                setNotice('Signup link copied. Students use it to create an account.');
+              }}
+            >
+              Copy signup link
+            </DropdownMenuItem>
+            {editable && (
+              <DropdownMenuItem className="text-destructive" onSelect={() => void archive()}>
+                Archive batch
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+
+      <div className="mb-4 grid grid-cols-3 gap-2 text-center">
+        {[
+          ['students', `${enrollments.length}`, 'Students', ''],
+          [
+            'register',
+            avgAtt === null ? '–' : `${avgAtt}%`,
+            'Attendance',
+            avgAtt !== null && avgAtt < 50 ? 'text-destructive' : '',
+          ],
+          [
+            'students',
+            totalDue > 0 ? formatMoney(totalDue) : '₹0',
+            'Fees due',
+            totalDue > 0 ? 'text-destructive' : '',
+          ],
+        ].map(([target, value, label, cls]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => setTab(target!)}
+            className="rounded-xl bg-muted px-2 py-2.5 hover:bg-accent"
+          >
+            <div className={cn('text-lg font-semibold', cls)}>{value}</div>
+            <div className="text-xs text-muted-foreground">{label}</div>
+          </button>
+        ))}
       </div>
       <FormError message={error} />
       {notice && (
@@ -180,125 +269,279 @@ export default function BatchDetail() {
       ))}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="students">Students</TabsTrigger>
           <TabsTrigger value="classes">Classes</TabsTrigger>
-          <TabsTrigger value="register">Register</TabsTrigger>
           <TabsTrigger value="details">Details</TabsTrigger>
         </TabsList>
 
         <TabsContent value="students">
-          <section className={styles.stack} aria-labelledby="students-heading">
-            <h2 id="students-heading">Students ({enrollments.length})</h2>
-            {editable && (
-              <EnrollPicker
-                batchId={id}
-                onEnrolled={(w) => {
-                  setWarnings(w);
-                  void load();
-                }}
-                onError={setError}
-              />
-            )}
+          <section className="space-y-3" aria-label="Students">
             {enrollments.length === 0 ? (
               <p className={styles.muted}>No students enrolled yet.</p>
             ) : (
-              <ul className={styles.list}>
-                {enrollments.map((e) => (
-                  <EnrollmentRow
-                    key={e.id}
-                    enrollment={e}
-                    otherBatches={otherBatches}
-                    canWrite={editable}
-                    run={run}
-                  />
-                ))}
-              </ul>
+              <>
+                {enrollments.length >= 8 && (
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <Input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search students"
+                      className="pl-9"
+                      aria-label="Search students"
+                    />
+                  </div>
+                )}
+                <ul className="divide-y rounded-2xl border bg-card">
+                  {shown.map((e) => {
+                    const due = e.dueAmount ?? 0;
+                    const chip = e.paymentWaiting
+                      ? { t: 'Waiting for you', c: 'bg-warning/15 text-warning' }
+                      : due > 0
+                        ? { t: `${formatMoney(due)} due`, c: 'bg-destructive/15 text-destructive' }
+                        : { t: 'Paid', c: 'bg-success/15 text-success' };
+                    return (
+                      <li key={e.id} className="flex items-center gap-3 px-3 py-2.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                          {e.student.fullName
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((p) => p[0])
+                            .join('')
+                            .toUpperCase()}
+                        </span>
+                        <Link
+                          href={`/${slug}/teacher/students/${e.student.id}`}
+                          className="min-w-0 flex-1 text-foreground"
+                        >
+                          <span className="block truncate text-sm font-medium">
+                            {e.student.fullName}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {typeof e.attendancePct === 'number'
+                              ? `${e.attendancePct}% attendance`
+                              : 'No classes yet'}
+                          </span>
+                        </Link>
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+                            chip.c,
+                          )}
+                        >
+                          {chip.t}
+                        </span>
+                        {editable && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Manage ${e.student.fullName}`}
+                            onClick={() => setManage(e)}
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                  {shown.length === 0 && (
+                    <li className="px-3 py-4 text-center text-sm text-muted-foreground">
+                      No student matches.
+                    </li>
+                  )}
+                </ul>
+              </>
             )}
           </section>
         </TabsContent>
 
         <TabsContent value="classes">
-          <SessionsPanel
-            slug={slug}
+          <BatchClassesTab
             batchId={id}
-            sessions={sessions}
+            slug={slug}
             canWrite={editable}
             onChanged={() => void load()}
           />
         </TabsContent>
 
-        <TabsContent value="register">
-          <AttendanceSummary batchId={id} />
-        </TabsContent>
-
         <TabsContent value="details">
-      {editing ? (
-        <form className={styles.form} onSubmit={saveDetails}>
-          <Field label="Batch name" name="name" required defaultValue={batch.name} />
-          <Field label="Subject" name="subject" defaultValue={batch.subject ?? ''} />
-          <Field label="Location" name="location" defaultValue={batch.location ?? ''} />
-          <Field
-            label="Starts on"
-            name="startDate"
-            type="date"
-            required
-            defaultValue={batch.startDate}
-          />
-          <Field label="Ends on" name="endDate" type="date" defaultValue={batch.endDate ?? ''} />
-          <Field
-            label="Monthly fee (₹)"
-            name="monthlyFee"
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            defaultValue={paiseToRupees(batch.monthlyFee)}
-          />
-          <Field
-            label="Admission fee (₹)"
-            name="admissionFee"
-            type="number"
-            step="0.01"
-            min="0"
-            defaultValue={paiseToRupees(batch.admissionFee)}
-          />
-          <button className={styles.button}>Save details</button>
-        </form>
-      ) : (
-        <dl className={styles.card}>
-          <p>
-            <strong>{formatMoney(batch.monthlyFee)}</strong> per month
-            {batch.admissionFee != null && <> · admission {formatMoney(batch.admissionFee)}</>}
-          </p>
-          <p className={styles.muted}>
-            {[batch.subject, batch.location].filter(Boolean).join(' · ') ||
-              'No subject or location set'}
-          </p>
-          <p className={styles.muted}>
-            {batch.startDate} to {batch.endDate ?? 'ongoing'}
-          </p>
-        </dl>
-      )}
-
-      <section className={styles.stack} aria-labelledby="schedule-heading">
-        <h2 id="schedule-heading">Weekly schedule</h2>
-        {editable ? (
-          <>
+          <div className="space-y-4">
+            <dl className="divide-y rounded-2xl border bg-card text-sm">
+              {[
+                ['Monthly fee', formatMoney(batch.monthlyFee)],
+                [
+                  'Admission fee',
+                  batch.admissionFee != null ? formatMoney(batch.admissionFee) : 'None',
+                ],
+                ['Schedule', scheduleText(batch.schedule)],
+                ['Subject', batch.subject || '–'],
+                ['Place', batch.location || '–'],
+                ['Runs', `${batch.startDate} to ${batch.endDate ?? 'ongoing'}`],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 px-4 py-3">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="text-right font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {editable && (
+              <Button className="w-full" onClick={() => setEditing(true)}>
+                Edit details
+              </Button>
+            )}
+            <div className="rounded-2xl border bg-card p-4">
+              <div className="font-medium">Signup link</div>
+              <p className="mt-1 break-all text-xs text-muted-foreground">
+                {typeof window !== 'undefined' ? `${window.location.origin}/${slug}` : `/${slug}`}
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(`${window.location.origin}/${slug}`);
+                    setNotice('Signup link copied. Students use it to create an account.');
+                  }}
+                >
+                  Copy
+                </Button>
+                {typeof navigator !== 'undefined' && 'share' in navigator && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void navigator.share({
+                        title: batch.name,
+                        url: `${window.location.origin}/${slug}`,
+                      })
+                    }
+                  >
+                    Share
+                  </Button>
+                )}
+              </div>
+            </div>
+            {editable && (
+              <div className="pt-4 text-center">
+                <Button variant="ghost" className="text-destructive" onClick={() => void archive()}>
+                  Archive batch
+                </Button>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+      <Sheet open={editing} onOpenChange={setEditing}>
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[90vh] max-w-lg overflow-y-auto rounded-t-2xl"
+        >
+          <SheetHeader>
+            <SheetTitle>Edit batch</SheetTitle>
+            <SheetDescription>Fee changes apply to future invoices only.</SheetDescription>
+          </SheetHeader>
+          <form className={styles.form} onSubmit={saveDetails}>
+            <Field label="Batch name" name="name" required defaultValue={batch.name} />
+            <Field label="Subject" name="subject" defaultValue={batch.subject ?? ''} />
+            <Field label="Location" name="location" defaultValue={batch.location ?? ''} />
+            <Field
+              label="Starts on"
+              name="startDate"
+              type="date"
+              required
+              defaultValue={batch.startDate}
+            />
+            <Field label="Ends on" name="endDate" type="date" defaultValue={batch.endDate ?? ''} />
+            <Field
+              label="Monthly fee (₹)"
+              name="monthlyFee"
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              defaultValue={paiseToRupees(batch.monthlyFee)}
+            />
+            <Field
+              label="Admission fee (₹)"
+              name="admissionFee"
+              type="number"
+              step="0.01"
+              min="0"
+              defaultValue={paiseToRupees(batch.admissionFee)}
+            />
+            <button className={styles.button}>Save details</button>
+          </form>
+          <section className={styles.stack} aria-labelledby="schedule-heading">
+            <h2 id="schedule-heading">Weekly schedule</h2>
             <ScheduleEditor rules={rules} onChange={setRules} />
             <div>
               <button className={styles.button} onClick={saveSchedule}>
                 Save schedule
               </button>
             </div>
-          </>
-        ) : (
-          <p className={styles.muted}>{describeSchedule(batch.schedule)}</p>
-        )}
-      </section>
-
-        </TabsContent>
-      </Tabs>
+          </section>
+        </SheetContent>
+      </Sheet>
+      <Sheet open={manage !== null} onOpenChange={(v) => !v && setManage(null)}>
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[85vh] max-w-lg overflow-y-auto rounded-t-2xl"
+        >
+          <SheetHeader>
+            <SheetTitle>{manage?.student.fullName}</SheetTitle>
+            <SheetDescription>Fee terms, move to another batch, or withdraw.</SheetDescription>
+          </SheetHeader>
+          {manage && (
+            <ul className="mt-3">
+              <EnrollmentRow
+                enrollment={manage}
+                otherBatches={otherBatches}
+                canWrite={editable}
+                run={async (action, success) => {
+                  await run(action, success);
+                  setManage(null);
+                }}
+              />
+            </ul>
+          )}
+        </SheetContent>
+      </Sheet>
+      {editable && tab === 'students' && (
+        <Button
+          size="icon"
+          aria-label="Add a student to this batch"
+          onClick={() => setAdding(true)}
+          className="fixed bottom-20 right-4 z-20 h-14 w-14 rounded-full shadow-lg md:bottom-8 md:right-8"
+        >
+          <Plus className="h-6 w-6" />
+        </Button>
+      )}
+      <Sheet open={adding} onOpenChange={setAdding}>
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[85vh] max-w-lg overflow-y-auto rounded-t-2xl"
+        >
+          <SheetHeader>
+            <SheetTitle>Add a student</SheetTitle>
+            <SheetDescription>Pick from students who have signed up on your page.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-3">
+            <EnrollPicker
+              batchId={id}
+              onEnrolled={(w) => {
+                setWarnings(w);
+                setAdding(false);
+                void load();
+              }}
+              onError={setError}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

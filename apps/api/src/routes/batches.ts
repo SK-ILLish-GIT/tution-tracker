@@ -201,6 +201,40 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
     return { batches };
   });
 
+  // Teacher: what each batch card needs besides its own columns: next class, money still owed, and
+  // how many students are below the low-attendance level.
+  app.get('/batches/overview', { preHandler: [tenantGuard, teacherOnly] }, async (request) => {
+    return withTenant(app.db.app, request.tenant!.id, async (c) => {
+      const { rows } = await c.query(
+        `SELECT b.id,
+                (SELECT min(s.starts_at) FROM session s
+                  WHERE s.batch_id = b.id AND s.status = 'scheduled' AND s.ends_at > now()) AS next_class_at,
+                coalesce((SELECT sum(i.amount_due - coalesce(p.paid, 0))
+                            FROM invoice i
+                            JOIN enrollment e ON e.id = i.enrollment_id
+                            LEFT JOIN LATERAL (SELECT sum(amount) AS paid FROM payment WHERE invoice_id = i.id) p ON true
+                           WHERE e.batch_id = b.id AND i.status IN ('due', 'partially_paid', 'pending_approval')), 0)::bigint AS due,
+                (SELECT count(*) FROM (
+                   SELECT e.id
+                     FROM enrollment e
+                     JOIN attendance a ON a.enrollment_id = e.id AND (a.source <> 'self_checkin' OR a.confirmed)
+                     JOIN session s ON s.id = a.session_id AND s.status = 'held'
+                    WHERE e.batch_id = b.id AND e.status = 'active'
+                    GROUP BY e.id
+                   HAVING count(*) FILTER (WHERE a.status = 'present') * 100.0 / count(*) < i.low_attendance_pct) x)::int AS low_count
+           FROM batch b JOIN institute i ON i.id = b.institute_id`,
+      );
+      return {
+        batches: rows.map((r) => ({
+          id: r.id as string,
+          nextClassAt: r.next_class_at as Date | null,
+          dueAmount: Number(r.due),
+          lowAttendanceCount: r.low_count as number,
+        })),
+      };
+    });
+  });
+
   app.get('/batches/:id', { preHandler: [tenantGuard] }, async (request) => {
     const { id } = idParams.parse(request.params);
     const isTeacher = request.user.role === 'teacher';

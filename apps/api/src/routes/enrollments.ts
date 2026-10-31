@@ -114,7 +114,40 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
           ORDER BY u.full_name`,
         [id, status ?? 'active'],
       );
-      return { enrollments: rows.map(present) };
+      // Per student: what they still owe in this batch, whether a payment request is waiting, and
+      // their attendance so far. One query for the whole list.
+      const extra = await c.query<{
+        id: string;
+        due: string;
+        claim: boolean;
+        present: number;
+        counted: number;
+      }>(
+        `SELECT e.id,
+                coalesce((SELECT sum(i.amount_due - coalesce(p.paid, 0))
+                            FROM invoice i
+                            LEFT JOIN LATERAL (SELECT sum(amount) AS paid FROM payment WHERE invoice_id = i.id) p ON true
+                           WHERE i.enrollment_id = e.id AND i.status IN ('due', 'partially_paid', 'pending_approval')), 0) AS due,
+                EXISTS (SELECT 1 FROM invoice i WHERE i.enrollment_id = e.id AND i.status = 'pending_approval') AS claim,
+                (SELECT count(*) FROM attendance a JOIN session s ON s.id = a.session_id AND s.status = 'held'
+                  WHERE a.enrollment_id = e.id AND a.status = 'present' AND (a.source <> 'self_checkin' OR a.confirmed))::int AS present,
+                (SELECT count(*) FROM attendance a JOIN session s ON s.id = a.session_id AND s.status = 'held'
+                  WHERE a.enrollment_id = e.id AND (a.source <> 'self_checkin' OR a.confirmed))::int AS counted
+           FROM enrollment e WHERE e.id = ANY($1::uuid[])`,
+        [rows.map((r) => r.id)],
+      );
+      const by = new Map(extra.rows.map((x) => [x.id, x]));
+      return {
+        enrollments: rows.map((r) => {
+          const x = by.get(r.id);
+          return {
+            ...present(r),
+            dueAmount: Number(x?.due ?? 0),
+            paymentWaiting: x?.claim ?? false,
+            attendancePct: x && x.counted > 0 ? Math.round((x.present / x.counted) * 100) : null,
+          };
+        }),
+      };
     });
   });
 

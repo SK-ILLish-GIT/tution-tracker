@@ -14,6 +14,9 @@ export interface Enrollment {
   discountAmount: number | null;
   feeNote: string | null;
   effectiveMonthlyFee: number;
+  dueAmount?: number;
+  paymentWaiting?: boolean;
+  attendancePct?: number | null;
   student: { id: string; fullName: string; email: string; phone: string | null };
 }
 

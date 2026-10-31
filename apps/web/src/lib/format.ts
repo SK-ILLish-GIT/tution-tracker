@@ -87,3 +87,21 @@ export function formatDate(isoDate: string): string {
     timeZone: 'UTC',
   });
 }
+
+// "Mon · Wed, 5:00 pm". Days sharing a start time are grouped; a day with its own time is listed apart,
+// e.g. "Mon, 6:00 pm · Wed, 8:00 pm · Sat, 7:00 am".
+export function scheduleText(rules: ScheduleRule[]): string {
+  if (rules.length === 0) return 'No schedule yet';
+  const clock = (t: string) => {
+    const [h = '0', m = '00'] = t.split(':');
+    const hh = Number(h);
+    return `${hh % 12 || 12}:${m} ${hh < 12 ? 'am' : 'pm'}`;
+  };
+  const byTime = new Map<string, number[]>();
+  for (const r of [...rules].sort((a, b) => a.weekday - b.weekday)) {
+    byTime.set(r.startTime, [...(byTime.get(r.startTime) ?? []), r.weekday]);
+  }
+  return [...byTime.entries()]
+    .map(([t, days]) => `${days.map((d) => WEEKDAYS[d]?.slice(0, 3)).join(' · ')}, ${clock(t)}`)
+    .join(' · ');
+}

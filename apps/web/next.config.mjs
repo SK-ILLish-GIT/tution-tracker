@@ -50,6 +50,7 @@ const nextConfig = {
       { source: `${t}/sessions/:id`, destination: `${t}/classes/:id`, permanent: false },
       { source: `${t}/holidays`, destination: `${t}/classes`, permanent: false },
       { source: `${t}/students`, destination: `${t}/batches`, permanent: false },
+      { source: `${t}/batches/:id/sheet`, destination: `${t}/batches/:id?tab=classes`, permanent: false },
       { source: `${t}/billing`, destination: `${t}/settings/billing`, permanent: false },
     ];
   },

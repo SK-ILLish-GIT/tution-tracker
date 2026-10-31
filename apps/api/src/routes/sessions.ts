@@ -131,10 +131,16 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
   // Teacher: every class in a date range (workspace timezone), for the timetable. At most 14 days.
   app.get('/sessions/range', { preHandler: read }, async (request) => {
     const q = z
-      .object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+      .object({
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        batchId: z.string().uuid().optional(),
+      })
       .parse(request.query);
-    if (q.to < q.from || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 > 13)
-      throw badRequest('INVALID_RANGE', 'Choose a range of at most 14 days');
+    // A week or two for the timetable; up to three months when looking at a single batch.
+    const maxDays = q.batchId ? 92 : 14;
+    if (q.to < q.from || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 > maxDays - 1)
+      throw badRequest('INVALID_RANGE', `Choose a range of at most ${maxDays} days`);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       const { rows } = await c.query(
         `SELECT s.id, s.batch_id, b.name AS batch_name, s.starts_at, s.ends_at, s.status, s.cancel_reason,
@@ -149,8 +155,9 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
            JOIN batch b ON b.id = s.batch_id AND b.status = 'active'
            JOIN institute i ON i.id = s.institute_id
           WHERE (s.starts_at AT TIME ZONE i.timezone)::date BETWEEN $1::date AND $2::date
+            AND ($3::uuid IS NULL OR s.batch_id = $3)
           ORDER BY s.starts_at`,
-        [q.from, q.to],
+        [q.from, q.to, q.batchId ?? null],
       );
       return {
         sessions: rows.map((r) => ({

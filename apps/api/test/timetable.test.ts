@@ -98,3 +98,39 @@ describe('students not in a batch, and the profile', () => {
     expect(res.statusCode).toBe(404);
   });
 });
+
+describe('batch overview', () => {
+  it('returns next class, money owed and low-attendance count per batch, for this workspace only', async () => {
+    const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches/overview', headers: bearer(t.token) });
+    expect(res.statusCode).toBe(200);
+    const list = res.json().batches as { id: string; nextClassAt: string | null; dueAmount: number; lowAttendanceCount: number }[];
+    expect(list.length).toBeGreaterThan(0);
+    expect(list[0]).toMatchObject({ dueAmount: expect.any(Number), lowAttendanceCount: expect.any(Number) });
+    const mine = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const ids = mine.json().batches.map((b: { id: string }) => b.id).sort();
+    expect(list.map((b) => b.id).sort()).toEqual(ids);
+    const s = await newStudent(ctx, t.slug);
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/batches/overview', headers: bearer(s.token) })).statusCode).toBe(403);
+  });
+});
+
+describe('range for one batch', () => {
+  it('allows up to 92 days for a single batch and filters to it', async () => {
+    const today = todayIst();
+    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batchId = batches.json().batches[0].id as string;
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/range?batchId=${batchId}&from=${today}&to=${addDays(today, 60)}`,
+      headers: bearer(t.token),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().sessions.length).toBeGreaterThan(0);
+    const wide = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/sessions/range?from=${today}&to=${addDays(today, 60)}`,
+      headers: bearer(t.token),
+    });
+    expect(wide.statusCode).toBe(400);
+  });
+});
