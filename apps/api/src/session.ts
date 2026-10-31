@@ -70,3 +70,19 @@ export function sessionBody(accessToken: string, user: SessionUser, institute: S
     },
   };
 }
+
+/** A student's profile signed in on its own: no tuition, so no institute in the token. */
+export function signPersonToken(app: FastifyInstance, personId: string) {
+  return app.jwt.sign({ sub: personId, role: 'person' }, { expiresIn: '15m' });
+}
+
+export function personSessionBody(
+  accessToken: string,
+  person: { id: string; email: string; full_name: string },
+) {
+  return {
+    accessToken,
+    user: { id: person.id, role: 'person' as const, email: person.email, fullName: person.full_name },
+    institute: null,
+  };
+}

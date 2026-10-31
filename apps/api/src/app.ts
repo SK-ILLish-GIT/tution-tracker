@@ -24,6 +24,8 @@ import { instituteRoutes } from './routes/institutes.js';
 import { studentRoutes } from './routes/students.js';
 import { meRoutes } from './routes/me.js';
 import { settingsRoutes } from './routes/settings.js';
+import { joinRequestRoutes } from './routes/joinRequests.js';
+import { tuitionRoutes } from './routes/tuitions.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { platformBillingRoutes } from './routes/platformBilling.js';
 import { platformRoutes } from './routes/platform.js';
@@ -126,6 +128,8 @@ export async function buildApp(config: Config, db: Db, deps: Deps = {}): Promise
       await v1.register(feeReportRoutes);
       await v1.register(sessionRoutes);
       await v1.register(settingsRoutes);
+      await v1.register(tuitionRoutes);
+      await v1.register(joinRequestRoutes);
       await v1.register(platformRoutes);
       await v1.register(platformBillingRoutes);
     },

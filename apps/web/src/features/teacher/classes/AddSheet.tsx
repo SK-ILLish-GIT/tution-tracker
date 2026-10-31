@@ -80,17 +80,29 @@ export function AddSheet({
       <SheetContent side="bottom" className="mx-auto max-w-lg rounded-t-2xl">
         <SheetHeader>
           <SheetTitle>
-            {mode === 'menu' ? 'Add to your classes' : mode === 'extra' ? 'Extra class' : 'Add holiday'}
+            {mode === 'menu'
+              ? 'Add to your classes'
+              : mode === 'extra'
+                ? 'Extra class'
+                : 'Add holiday'}
           </SheetTitle>
           <SheetDescription className="sr-only">Choose what to add</SheetDescription>
         </SheetHeader>
 
         {mode === 'menu' ? (
           <div className="mt-4 grid gap-2">
-            <Button variant="secondary" className="h-14 justify-start gap-3" onClick={() => setMode('extra')}>
+            <Button
+              variant="secondary"
+              className="h-14 justify-start gap-3"
+              onClick={() => setMode('extra')}
+            >
               <CalendarPlus className="h-5 w-5" aria-hidden /> Extra class
             </Button>
-            <Button variant="secondary" className="h-14 justify-start gap-3" onClick={() => setMode('holiday')}>
+            <Button
+              variant="secondary"
+              className="h-14 justify-start gap-3"
+              onClick={() => setMode('holiday')}
+            >
               <CalendarOff className="h-5 w-5" aria-hidden /> Holiday
             </Button>
           </div>
@@ -98,9 +110,19 @@ export function AddSheet({
           <form onSubmit={submit} className="mt-4 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="batchId">{mode === 'extra' ? 'Batch' : 'Applies to'}</Label>
-              <select id="batchId" name="batchId" className={selectClass} required={mode === 'extra'} defaultValue="">
+              <select
+                id="batchId"
+                name="batchId"
+                className={selectClass}
+                required={mode === 'extra'}
+                defaultValue=""
+              >
                 {mode === 'holiday' && <option value="">All batches</option>}
-                {mode === 'extra' && <option value="" disabled>Choose a batch</option>}
+                {mode === 'extra' && (
+                  <option value="" disabled>
+                    Choose a batch
+                  </option>
+                )}
                 {batches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -120,7 +142,15 @@ export function AddSheet({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="durationMin">Minutes</Label>
-                  <Input id="durationMin" name="durationMin" type="number" min={5} max={480} defaultValue={60} required />
+                  <Input
+                    id="durationMin"
+                    name="durationMin"
+                    type="number"
+                    min={5}
+                    max={480}
+                    defaultValue={60}
+                    required
+                  />
                 </div>
               </div>
             ) : (

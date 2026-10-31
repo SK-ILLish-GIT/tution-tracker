@@ -11,7 +11,7 @@ import { useAuth } from '@/lib/auth';
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const { signIn } = useAuth();
+  const { signIn, switchTuition } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -21,12 +21,33 @@ function LoginForm() {
     setError(null);
     const v = formToObject(e.currentTarget);
     try {
+      const slug = (v.slug ?? '').trim().toLowerCase();
       const session = await signIn({
-        slug: (v.slug ?? '').toLowerCase(),
+        ...(slug ? { slug } : {}),
         email: v.email ?? '',
         password: v.password ?? '',
       });
-      router.push(`/${session.institute.slug}/${session.user.role}`);
+      // A profile with no tuition goes to its own page.
+      if (!session.institute) return router.push('/me');
+      // In several tuitions and no name typed: open the one used last, if this password opens it.
+      let landed = session;
+      if (!slug && session.tuitions && session.tuitions.length > 1) {
+        let last: string | null = null;
+        try {
+          last = localStorage.getItem('last-tuition');
+        } catch {
+          last = null;
+        }
+        if (
+          last &&
+          last !== session.institute.slug &&
+          session.tuitions.some((t) => t.slug === last)
+        ) {
+          landed = await switchTuition(last);
+        }
+      }
+      if (!landed.institute || landed.user.role === 'person') return router.push('/me');
+      router.push(`/${landed.institute.slug}/${landed.user.role}`);
     } catch (err) {
       setError(describeError(err));
       setBusy(false);
@@ -38,12 +59,11 @@ function LoginForm() {
       <h1>Sign in</h1>
       <form className={styles.form} onSubmit={onSubmit}>
         <Field
-          label="Workspace"
+          label="Tuition name (optional)"
           name="slug"
-          required
           autoComplete="organization"
           defaultValue={params.get('workspace') ?? ''}
-          hint="Your teacher's workspace name, e.g. sharma-maths"
+          hint="e.g. sharma-maths. Students can leave this empty and sign in with just email and password."
         />
         <Field label="Email" name="email" type="email" required autoComplete="username" />
         <Field

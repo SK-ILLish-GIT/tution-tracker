@@ -20,6 +20,8 @@ interface Settings {
   editWindowDays: number;
   lowAttendancePct: number;
   seriousAttendancePct: number;
+  joinCode: string;
+  joinRequiresApproval: boolean;
 }
 
 function Field({
@@ -42,18 +44,24 @@ function Field({
   );
 }
 
+type FormKey = Exclude<keyof Settings, 'joinCode' | 'joinRequiresApproval'>;
+
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v));
 
 export function SettingsScreen() {
   const { slug } = useParams<{ slug: string }>();
   const { request, institute } = useAuth();
   const [saved, setSaved] = useState<Settings | null>(null);
-  const [f, setF] = useState<Record<keyof Settings, string> | null>(null);
+  const [f, setF] = useState<Record<FormKey, string> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState('');
+  const [approve, setApprove] = useState(true);
   const readOnly = institute?.status === 'suspended';
 
   const load = (s: Settings) => {
     setSaved(s);
+    setCode(s.joinCode);
+    setApprove(s.joinRequiresApproval);
     setF({
       name: s.name,
       subject: s.subject ?? '',
@@ -73,7 +81,7 @@ export function SettingsScreen() {
 
   if (!f || !saved) return <Skeleton className="h-96 w-full rounded-xl" />;
 
-  const set = (k: keyof Settings) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (k: FormKey) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setF({ ...f, [k]: e.target.value });
 
   const low = num(f.lowAttendancePct);
@@ -86,7 +94,8 @@ export function SettingsScreen() {
     problems.push('Attendance levels must be between 0 and 100');
   else if (serious > low) problems.push('The serious level can’t be higher than the warning level');
   if (!Number.isInteger(due) || due < 1 || due > 28) problems.push('Due day must be 1 to 28');
-  if (!Number.isInteger(win) || win < 0 || win > 60) problems.push('Edit window must be 0 to 60 days');
+  if (!Number.isInteger(win) || win < 0 || win > 60)
+    problems.push('Edit window must be 0 to 60 days');
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -103,6 +112,7 @@ export function SettingsScreen() {
           editWindowDays: win,
           lowAttendancePct: low,
           seriousAttendancePct: serious,
+          joinRequiresApproval: approve,
         },
       });
       load(res.settings);
@@ -119,6 +129,72 @@ export function SettingsScreen() {
       <h1 className="text-2xl font-semibold">Settings</h1>
 
       <Card className="space-y-4 p-5">
+        <h2 className="font-semibold">Tuition code</h2>
+        <p className="text-sm text-muted-foreground">
+          Students use this code, or your link, to ask to join. Share it only with students you
+          want.
+        </p>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
+          <span
+            className="font-mono text-2xl font-semibold tracking-[0.25em]"
+            aria-label={`Tuition code ${code.split('').join(' ')}`}
+          >
+            {code}
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void navigator.clipboard?.writeText(code);
+              toast.success('Code copied');
+            }}
+          >
+            Copy
+          </Button>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={readOnly}
+          onClick={async () => {
+            if (
+              !confirm(
+                'Make a new code? The old code will stop working. Students already in are not affected.',
+              )
+            )
+              return;
+            try {
+              const r = await request<{ joinCode: string }>('/settings/join-code/reset', {
+                body: {},
+              });
+              setCode(r.joinCode);
+              toast.success('New code made. The old one no longer works');
+            } catch (err) {
+              toast.error(describeError(err));
+            }
+          }}
+        >
+          Make a new code
+        </Button>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4"
+            checked={approve}
+            onChange={(e) => setApprove(e.target.checked)}
+          />
+          <span>
+            <span className="font-medium">I approve each new student</span>
+            <span className="block text-xs text-muted-foreground">
+              When off, students who use your code or link are in at once.
+            </span>
+          </span>
+        </label>
+      </Card>
+
+      <Card className="space-y-4 p-5">
         <h2 className="font-semibold">Attendance alerts</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
@@ -126,14 +202,24 @@ export function SettingsScreen() {
             label="Warning below (%)"
             hint="Students under this show in Low attendance reports."
           >
-            <Input id="low" inputMode="numeric" value={f.lowAttendancePct} onChange={set('lowAttendancePct')} />
+            <Input
+              id="low"
+              inputMode="numeric"
+              value={f.lowAttendancePct}
+              onChange={set('lowAttendancePct')}
+            />
           </Field>
           <Field
             id="serious"
             label="Serious below (%)"
             hint="Students under this are counted on your Home screen."
           >
-            <Input id="serious" inputMode="numeric" value={f.seriousAttendancePct} onChange={set('seriousAttendancePct')} />
+            <Input
+              id="serious"
+              inputMode="numeric"
+              value={f.seriousAttendancePct}
+              onChange={set('seriousAttendancePct')}
+            />
           </Field>
         </div>
       </Card>
@@ -145,7 +231,13 @@ export function SettingsScreen() {
           label="Fee due day of the month"
           hint="From the next invoice onward. Invoices already issued keep their date."
         >
-          <Input id="due" inputMode="numeric" value={f.invoiceDueDay} onChange={set('invoiceDueDay')} className="max-w-32" />
+          <Input
+            id="due"
+            inputMode="numeric"
+            value={f.invoiceDueDay}
+            onChange={set('invoiceDueDay')}
+            className="max-w-32"
+          />
         </Field>
       </Card>
 
@@ -156,7 +248,13 @@ export function SettingsScreen() {
           label="Days you can change attendance after a class"
           hint="After this, marks are locked."
         >
-          <Input id="window" inputMode="numeric" value={f.editWindowDays} onChange={set('editWindowDays')} className="max-w-32" />
+          <Input
+            id="window"
+            inputMode="numeric"
+            value={f.editWindowDays}
+            onChange={set('editWindowDays')}
+            className="max-w-32"
+          />
         </Field>
       </Card>
 
@@ -170,7 +268,13 @@ export function SettingsScreen() {
             <Input id="subject" value={f.subject} onChange={set('subject')} maxLength={120} />
           </Field>
           <Field id="phone" label="Contact phone">
-            <Input id="phone" inputMode="tel" value={f.contactPhone} onChange={set('contactPhone')} maxLength={20} />
+            <Input
+              id="phone"
+              inputMode="tel"
+              value={f.contactPhone}
+              onChange={set('contactPhone')}
+              maxLength={20}
+            />
           </Field>
         </div>
       </Card>
@@ -180,7 +284,10 @@ export function SettingsScreen() {
         <p className="mt-1 text-sm text-muted-foreground">
           Your slab, this month’s student count, and what you owe the platform.
         </p>
-        <Link href={`/${slug}/teacher/settings/billing`} className="mt-2 inline-block text-sm font-medium text-primary">
+        <Link
+          href={`/${slug}/teacher/settings/billing`}
+          className="mt-2 inline-block text-sm font-medium text-primary"
+        >
           Open plan and billing
         </Link>
       </Card>
@@ -190,10 +297,17 @@ export function SettingsScreen() {
           {problems[0]}
         </p>
       )}
-      <Button type="submit" size="lg" disabled={busy || problems.length > 0 || readOnly} className="w-full sm:w-auto">
+      <Button
+        type="submit"
+        size="lg"
+        disabled={busy || problems.length > 0 || readOnly}
+        className="w-full sm:w-auto"
+      >
         {busy ? 'Saving…' : 'Save changes'}
       </Button>
-      {readOnly && <p className="text-sm text-muted-foreground">This workspace is read-only right now.</p>}
+      {readOnly && (
+        <p className="text-sm text-muted-foreground">This workspace is read-only right now.</p>
+      )}
     </form>
   );
 }

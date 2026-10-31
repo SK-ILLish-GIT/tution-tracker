@@ -70,7 +70,9 @@ export function StudentProfile() {
   async function setStatus(status: 'active' | 'inactive') {
     if (
       status === 'inactive' &&
-      !confirm('Deactivate this student? They leave their batches and can’t sign in. History is kept.')
+      !confirm(
+        'Deactivate this student? They leave their batches and can’t sign in. History is kept.',
+      )
     )
       return;
     try {
@@ -161,7 +163,9 @@ export function StudentProfile() {
                 {e.status !== 'active' && <Badge variant="outline">{e.status}</Badge>}
               </div>
               <div className="mt-2 text-sm text-muted-foreground">
-                {pct === null ? 'No classes marked yet' : `${pct}% · ${e.present} of ${total} classes`}
+                {pct === null
+                  ? 'No classes marked yet'
+                  : `${pct}% · ${e.present} of ${total} classes`}
               </div>
               {pct !== null && (
                 <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden>
@@ -200,7 +204,9 @@ export function StudentProfile() {
                 <div className="text-right">
                   <div>{formatMoney(i.amountDue)}</div>
                   <Badge
-                    variant={overdue ? 'destructive' : i.status === 'paid' ? 'secondary' : 'outline'}
+                    variant={
+                      overdue ? 'destructive' : i.status === 'paid' ? 'secondary' : 'outline'
+                    }
                   >
                     {i.status === 'paid'
                       ? 'Paid'

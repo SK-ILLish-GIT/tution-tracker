@@ -37,6 +37,7 @@ export function BatchesScreen() {
   const base = `/${slug}/teacher`;
   const [batches, setBatches] = useState<Batch[] | null>(null);
   const [waiting, setWaiting] = useState(0);
+  const [asking, setAsking] = useState(0);
   const [overview, setOverview] = useState<Record<string, Overview>>({});
   const [showArchived, setShowArchived] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -44,11 +45,13 @@ export function BatchesScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [b, w, o] = await Promise.all([
+      const [b, w, o, q] = await Promise.all([
         request<{ batches: Batch[] }>('/batches'),
         request<{ total: number }>('/students?unassigned=true&pageSize=1'),
         request<{ batches: Overview[] }>('/batches/overview'),
+        request<{ requests: unknown[] }>('/join-requests'),
       ]);
+      setAsking(q.requests.length);
       setBatches(b.batches);
       setOverview(Object.fromEntries(o.batches.map((x) => [x.id, x])));
       setWaiting(w.total);
@@ -59,7 +62,6 @@ export function BatchesScreen() {
   useEffect(() => {
     void load();
   }, [load]);
-
 
   const visible = (batches ?? []).filter((b) =>
     showArchived ? b.status === 'archived' : b.status === 'active',
@@ -96,14 +98,16 @@ export function BatchesScreen() {
         </p>
       )}
 
-      {waiting > 0 && (
+      {waiting + asking > 0 && (
         <Link
           href={`${base}/batches/unassigned`}
           className="flex items-center gap-3 rounded-2xl bg-accent px-4 py-3 text-accent-foreground"
         >
           <UserPlus className="h-5 w-5" aria-hidden />
           <span className="flex-1 text-sm font-medium">
-            Not in a batch yet · {waiting} student{waiting > 1 ? 's' : ''}
+            {asking > 0
+              ? `${asking} waiting for approval${waiting > 0 ? ` · ${waiting} not in a batch` : ''}`
+              : `Not in a batch yet · ${waiting} student${waiting > 1 ? 's' : ''}`}
           </span>
           <ChevronRight className="h-4 w-4" aria-hidden />
         </Link>

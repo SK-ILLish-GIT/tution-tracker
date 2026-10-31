@@ -261,8 +261,10 @@ describe('student directory', () => {
     const res = await patch(`/students/${s.id}/status`, { status: 'inactive' });
     expect(res.json().student).toMatchObject({ status: 'inactive', activeBatches: 0 });
 
+    // They can still sign in to their own profile, but no longer open this tuition.
     const signIn = await login(ctx, teacher.slug, s.email);
-    expect(signIn.statusCode).toBe(401);
+    expect(signIn.json().user.role).toBe('person');
+    expect((await get('/batches', signIn.json().accessToken)).statusCode).toBe(403);
     const history = await get(`/students/${s.id}`);
     expect(history.json().enrollments[0].status).toBe('withdrawn');
   });

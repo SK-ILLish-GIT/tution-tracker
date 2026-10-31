@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
-import { allocatePayment, recomputeInvoice } from '../fees.js';
+import { allocatePayment, instituteToday, recomputeInvoice } from '../fees.js';
 import { rupees, sendCsv } from '../csv.js';
 import { formatRupees, notify, teacherIds } from '../notify.js';
 
@@ -605,7 +605,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
         amount: body.amount,
         method: body.method,
         reference: body.reference,
-        receivedOn: body.receivedOn ?? new Date().toISOString().slice(0, 10),
+        receivedOn: body.receivedOn ?? (await instituteToday(c, tenantId)),
         receivedBy: request.user.sub,
       });
       await audit(c, {

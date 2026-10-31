@@ -18,5 +18,6 @@ Multi-institute SaaS for tracking **attendance** and **monthly fees** across bat
 | [12-pilot-plan.md](12-pilot-plan.md) | Checklist and success criteria for the first 1–3 teachers |
 | [13-design-guide.md](13-design-guide.md) | Phase 6: look and feel, shell, screens, shadcn components, folder structure, build order |
 | [14 · Teacher app map](14-teacher-app-map.md) | One home for every screen: tabs, pages, flows, build order |
+| [15 · A student in more than one tuition](15-multi-tuition-students.md) | One login, many tuitions: linking rules, switching, joining, combined view |
 
 Start with 07 to confirm assumptions; those answers can change docs 01–05.

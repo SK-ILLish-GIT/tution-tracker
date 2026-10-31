@@ -72,7 +72,8 @@ export function NotificationBell() {
       setUnread((u) => Math.max(0, u - 1));
       await request(`/notifications/${n.id}/read`, { body: {} }).catch(() => undefined);
     }
-    if (user) router.push(basePath(slug, user.role) + (n.link === '/' ? '' : n.link));
+    if (user && user.role !== 'person')
+      router.push(basePath(slug, user.role) + (n.link === '/' ? '' : n.link));
   }
 
   async function readAll() {

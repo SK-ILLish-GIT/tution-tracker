@@ -4,6 +4,15 @@ import { isUniqueViolation } from './db/pool.js';
 
 type Client = pg.PoolClient | pg.Pool;
 
+/** Today's date (YYYY-MM-DD) in the workspace's own timezone, not the server's. */
+export async function instituteToday(client: Client, instituteId: string): Promise<string> {
+  const { rows } = await client.query<{ today: string }>(
+    "SELECT (now() AT TIME ZONE timezone)::date::text AS today FROM institute WHERE id = $1",
+    [instituteId],
+  );
+  return rows[0]!.today;
+}
+
 interface InvoiceScope {
   instituteId?: string;
   enrollmentId?: string;
@@ -271,7 +280,7 @@ export async function applyCredit(client: pg.PoolClient, enrollmentId: string): 
         enrollmentId,
         amount: take,
         method: 'credit',
-        receivedOn: new Date().toISOString().slice(0, 10),
+        receivedOn: await instituteToday(client, e.institute_id),
         receivedBy: null,
       },
       inv.id,

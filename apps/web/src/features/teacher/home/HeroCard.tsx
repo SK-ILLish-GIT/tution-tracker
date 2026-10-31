@@ -50,7 +50,11 @@ export function HeroCard({ cls, base, now }: { cls: HeroClass; base: string; now
           <span className="opacity-90">Next class</span>
         )}
         <span className="opacity-90">
-          {live ? (cls.checkinOpen ? 'Check-in open' : 'In progress') : countdown(cls.startsAt, now)}
+          {live
+            ? cls.checkinOpen
+              ? 'Check-in open'
+              : 'In progress'
+            : countdown(cls.startsAt, now)}
         </span>
       </div>
       <h2 className="mt-1 text-xl font-semibold">{cls.batchName}</h2>
@@ -69,7 +73,9 @@ export function HeroCard({ cls, base, now }: { cls: HeroClass; base: string; now
         <div className="mt-3 h-1.5 rounded-full bg-white/30" aria-hidden>
           <div
             className="h-1.5 rounded-full bg-white"
-            style={{ width: `${Math.min(100, Math.round((cls.awaitingApproval / cls.enrolled) * 100))}%` }}
+            style={{
+              width: `${Math.min(100, Math.round((cls.awaitingApproval / cls.enrolled) * 100))}%`,
+            }}
           />
         </div>
       )}

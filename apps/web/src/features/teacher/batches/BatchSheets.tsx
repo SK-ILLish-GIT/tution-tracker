@@ -119,7 +119,10 @@ export function BatchSheets({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="mx-auto max-h-[90vh] max-w-lg overflow-y-auto rounded-t-2xl">
+      <SheetContent
+        side="bottom"
+        className="mx-auto max-h-[90vh] max-w-lg overflow-y-auto rounded-t-2xl"
+      >
         <SheetHeader>
           <SheetTitle>
             {mode === 'menu' ? 'Add' : mode === 'batch' ? 'New batch' : 'Add student to a batch'}
@@ -129,10 +132,18 @@ export function BatchSheets({
 
         {mode === 'menu' && (
           <div className="mt-4 grid gap-2">
-            <Button variant="secondary" className="h-14 justify-start gap-3" onClick={() => setMode('batch')}>
+            <Button
+              variant="secondary"
+              className="h-14 justify-start gap-3"
+              onClick={() => setMode('batch')}
+            >
               <BookPlus className="h-5 w-5" aria-hidden /> New batch
             </Button>
-            <Button variant="secondary" className="h-14 justify-start gap-3" onClick={() => setMode('student')}>
+            <Button
+              variant="secondary"
+              className="h-14 justify-start gap-3"
+              onClick={() => setMode('student')}
+            >
               <UserPlus className="h-5 w-5" aria-hidden /> Add student to a batch
             </Button>
           </div>
@@ -147,7 +158,14 @@ export function BatchSheets({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="monthlyFee">Monthly fee (₹)</Label>
-                <Input id="monthlyFee" name="monthlyFee" type="number" min="0" step="0.01" required />
+                <Input
+                  id="monthlyFee"
+                  name="monthlyFee"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="admissionFee">Admission fee (₹)</Label>
@@ -166,10 +184,23 @@ export function BatchSheets({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="startDate">Starts on</Label>
-              <Input id="startDate" name="startDate" type="date" required defaultValue={new Date().toLocaleDateString('en-CA')} />
+              <Input
+                id="startDate"
+                name="startDate"
+                type="date"
+                required
+                defaultValue={new Date().toLocaleDateString('en-CA')}
+              />
             </div>
             <ScheduleEditor rules={rules} onChange={setRules} />
-            <Button type="button" variant="outline" size="sm" onClick={() => setRules([...rules, { weekday: 1, startTime: '17:00', durationMin: 60 }])}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setRules([...rules, { weekday: 1, startTime: '17:00', durationMin: 60 }])
+              }
+            >
               Add a weekly class
             </Button>
             <div className="flex gap-2">
@@ -187,11 +218,22 @@ export function BatchSheets({
           <form onSubmit={enroll} className="mt-4 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="sq">Find a student</Label>
-              <Input id="sq" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email or phone" />
+              <Input
+                id="sq"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Name, email or phone"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="studentId">Student</Label>
-              <select id="studentId" name="studentId" className={selectClass} defaultValue="" key={students.map((s) => s.id).join()}>
+              <select
+                id="studentId"
+                name="studentId"
+                className={selectClass}
+                defaultValue=""
+                key={students.map((s) => s.id).join()}
+              >
                 <option value="" disabled>
                   Choose a student
                 </option>

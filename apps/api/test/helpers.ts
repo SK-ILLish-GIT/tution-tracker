@@ -123,6 +123,10 @@ export interface ApprovedTeacher {
 export async function approvedTeacher(ctx: TestCtx, adminToken: string): Promise<ApprovedTeacher> {
   const t = await registerTeacher(ctx);
   await platformAction(ctx, adminToken, t.instituteId, 'approve');
+  // Most tests want a student who is in straight away. The approval flow has its own tests.
+  await ctx.db.platform.query('UPDATE institute SET join_requires_approval = false WHERE id = $1', [
+    t.instituteId,
+  ]);
   const token = (await login(ctx, t.slug, t.email)).json().accessToken as string;
   return { slug: t.slug, email: t.email, instituteId: t.instituteId, token };
 }
@@ -146,7 +150,7 @@ export const weekdayOf = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`).g
 
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
   weekday,
-  startTime: '23:00',
+  startTime: '23:59',
   durationMin: 60,
 }));
 

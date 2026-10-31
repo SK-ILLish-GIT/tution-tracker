@@ -384,7 +384,7 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
           `SELECT s.id, s.starts_at, s.ends_at, s.status, s.cancel_reason, s.is_extra
              FROM session s JOIN institute i ON i.id = s.institute_id
             WHERE s.batch_id = $1
-              AND (s.starts_at AT TIME ZONE i.timezone)::date >= coalesce($2::date, current_date)
+              AND (s.starts_at AT TIME ZONE i.timezone)::date >= coalesce($2::date, (now() AT TIME ZONE i.timezone)::date)
               AND ($3::date IS NULL OR (s.starts_at AT TIME ZONE i.timezone)::date <= $3)
             ORDER BY s.starts_at`,
           [id, q.from ?? null, q.to ?? null],

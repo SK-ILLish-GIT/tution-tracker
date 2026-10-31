@@ -13,6 +13,7 @@ export default function LegacyRedirect() {
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace(`/login?workspace=${slug}`);
+    else if (user.role === 'person') router.replace('/me');
     else router.replace(basePath(slug, user.role) + (rest?.length ? `/${rest.join('/')}` : ''));
   }, [loading, user, slug, rest, router]);
   return (

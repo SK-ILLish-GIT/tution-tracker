@@ -58,8 +58,8 @@ describe('creating batches and generating sessions', () => {
 
     const sessions = await sessionsOf(teacher.token, batch.id);
     expect(sessions).toHaveLength(31); // today + 30 days, one session a day
-    // 23:00 in Asia/Kolkata (UTC+5:30) is 17:30 UTC. Late enough that today's class is still ahead.
-    expect(new Date(sessions[0]!.startsAt).toISOString().slice(11, 16)).toBe('17:30');
+    // 23:59 in Asia/Kolkata (UTC+5:30) is 18:29 UTC. Late enough that today's class is still ahead.
+    expect(new Date(sessions[0]!.startsAt).toISOString().slice(11, 16)).toBe('18:29');
   });
 
   it('only creates sessions on scheduled weekdays', async () => {

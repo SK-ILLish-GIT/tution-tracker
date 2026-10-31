@@ -63,7 +63,9 @@ export function TeacherHome({ name }: { name: string }) {
   >([]);
 
   useEffect(() => {
-    request<{ students: typeof lowAttendance; seriousThreshold: number | null }>('/reports/low-attendance')
+    request<{ students: typeof lowAttendance; seriousThreshold: number | null }>(
+      '/reports/low-attendance',
+    )
       .then((r) => {
         setLowAttendance(r.students);
         if (r.seriousThreshold !== null) setSeriousPct(r.seriousThreshold);
@@ -84,7 +86,11 @@ export function TeacherHome({ name }: { name: string }) {
     request<{ sessions: (TodayClass & { cancelReason: string | null })[] }>(
       `/sessions/range?from=${selected}&to=${selected}`,
     )
-      .then((r) => setOtherDay(r.sessions.map((x) => ({ ...x, checkinOpen: false, awaitingApproval: 0, absent: 0 }))))
+      .then((r) =>
+        setOtherDay(
+          r.sessions.map((x) => ({ ...x, checkinOpen: false, awaitingApproval: 0, absent: 0 })),
+        ),
+      )
       .catch((err) => setError(describeError(err)));
   }, [request, selected, todayIso]);
 
@@ -115,7 +121,11 @@ export function TeacherHome({ name }: { name: string }) {
   const lowByBatch = new Map<string, { batchId: string; batchName: string; count: number }>();
   for (const s of lowAttendance) {
     if (s.percentage >= seriousPct) continue;
-    const row = lowByBatch.get(s.batchId) ?? { batchId: s.batchId, batchName: s.batchName, count: 0 };
+    const row = lowByBatch.get(s.batchId) ?? {
+      batchId: s.batchId,
+      batchName: s.batchName,
+      count: 0,
+    };
     row.count += 1;
     lowByBatch.set(s.batchId, row);
   }
@@ -143,52 +153,68 @@ export function TeacherHome({ name }: { name: string }) {
     <div className="space-y-6">
       <header>
         <p className="text-sm text-muted-foreground">
-          {todayDate.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
+          {todayDate.toLocaleDateString('en-IN', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+          })}
         </p>
         <h1 className="text-2xl font-semibold">
-          {todayDate.getHours() < 12 ? 'Good morning' : todayDate.getHours() < 17 ? 'Good afternoon' : 'Good evening'}
+          {todayDate.getHours() < 12
+            ? 'Good morning'
+            : todayDate.getHours() < 17
+              ? 'Good afternoon'
+              : 'Good evening'}
           , {name}
         </h1>
       </header>
       <FormError message={error ?? batchError} />
 
-      <WeekStrip classWeekdays={classWeekdays} today={todayDate} selected={selected} onSelect={setSelected} />
+      <WeekStrip
+        classWeekdays={classWeekdays}
+        today={todayDate}
+        selected={selected}
+        onSelect={setSelected}
+      />
 
       <div className="h-44">
-      {today === null || batches === null ? (
-        <Skeleton className="h-full w-full rounded-2xl" />
-      ) : batches.length === 0 ? (
-        <Card className="flex h-full flex-col justify-center p-5">
-          <h2 className="font-semibold">Let’s get you started 🎉</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Create your first batch, then share your signup link so students can join.
-          </p>
-          <Link href={`${base}/batches`} className="mt-3 inline-block text-sm font-medium text-primary">
-            Create a batch
-          </Link>
-        </Card>
-      ) : hero ? (
-        <HeroCard cls={hero} base={base} now={now} />
-      ) : (
-        <Card className="flex h-full flex-col justify-center p-5">
-          <h2 className="font-semibold">
-            {today.length > 0 ? 'All of today’s classes are done 👏' : 'No classes today'}
-          </h2>
-          {nextLater && laterBatch && (
+        {today === null || batches === null ? (
+          <Skeleton className="h-full w-full rounded-2xl" />
+        ) : batches.length === 0 ? (
+          <Card className="flex h-full flex-col justify-center p-5">
+            <h2 className="font-semibold">Let’s get you started 🎉</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Next up: {laterBatch.name},{' '}
-              {new Date(nextLater[1]).toLocaleString('en-IN', {
-                weekday: 'long',
-                hour: 'numeric',
-                minute: '2-digit',
-              })}
+              Create your first batch, then share your signup link so students can join.
             </p>
-          )}
-        </Card>
-      )}
+            <Link
+              href={`${base}/batches`}
+              className="mt-3 inline-block text-sm font-medium text-primary"
+            >
+              Create a batch
+            </Link>
+          </Card>
+        ) : hero ? (
+          <HeroCard cls={hero} base={base} now={now} />
+        ) : (
+          <Card className="flex h-full flex-col justify-center p-5">
+            <h2 className="font-semibold">
+              {today.length > 0 ? 'All of today’s classes are done 👏' : 'No classes today'}
+            </h2>
+            {nextLater && laterBatch && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Next up: {laterBatch.name},{' '}
+                {new Date(nextLater[1]).toLocaleString('en-IN', {
+                  weekday: 'long',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
+              </p>
+            )}
+          </Card>
+        )}
       </div>
 
-      {(
+      {
         <section aria-labelledby="today-heading">
           <h2 id="today-heading" className="mb-2 font-semibold">
             {selected === todayIso
@@ -200,56 +226,68 @@ export function TeacherHome({ name }: { name: string }) {
                 })}
           </h2>
           <div className="h-[10.5rem] overflow-y-auto rounded-xl border bg-card p-1">
-          {list === null ? (
-            <Skeleton className="h-full w-full rounded-lg" />
-          ) : list.length === 0 ? (
-            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              No classes on this day.
-            </p>
-          ) : (
-          <ol className="space-y-1">
-            {list.map((s) => {
-              const done = s.status === 'held';
-              const cancelled = s.status === 'cancelled';
-              return (
-                <li key={s.id}>
-                  <Link
-                    href={`${base}/classes/${s.id}`}
-                    className="flex items-center gap-3 rounded-xl px-2 py-2 text-foreground hover:bg-accent"
-                  >
-                    <span
-                      className={cn(
-                        'h-2.5 w-2.5 shrink-0 rounded-full border-2',
-                        done ? 'border-success bg-success' : cancelled ? 'border-muted-foreground' : 'border-primary',
-                      )}
-                      aria-hidden
-                    />
-                    <span className={cn('flex-1 text-sm', cancelled && 'text-muted-foreground line-through')}>
-                      {new Date(s.startsAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}{' '}
-                      · {s.batchName}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {cancelled
-                        ? 'Cancelled'
-                        : done
-                          ? `${s.present} of ${s.enrolled} present`
-                          : s.checkinOpen
-                            ? 'Check-in open'
-                            : s.status === 'scheduled' && new Date(s.startsAt).getTime() < now
-                              ? 'Not marked'
-                              : `${s.enrolled} students`}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ol>
-          )}
+            {list === null ? (
+              <Skeleton className="h-full w-full rounded-lg" />
+            ) : list.length === 0 ? (
+              <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                No classes on this day.
+              </p>
+            ) : (
+              <ol className="space-y-1">
+                {list.map((s) => {
+                  const done = s.status === 'held';
+                  const cancelled = s.status === 'cancelled';
+                  return (
+                    <li key={s.id}>
+                      <Link
+                        href={`${base}/classes/${s.id}`}
+                        className="flex items-center gap-3 rounded-xl px-2 py-2 text-foreground hover:bg-accent"
+                      >
+                        <span
+                          className={cn(
+                            'h-2.5 w-2.5 shrink-0 rounded-full border-2',
+                            done
+                              ? 'border-success bg-success'
+                              : cancelled
+                                ? 'border-muted-foreground'
+                                : 'border-primary',
+                          )}
+                          aria-hidden
+                        />
+                        <span
+                          className={cn(
+                            'flex-1 text-sm',
+                            cancelled && 'text-muted-foreground line-through',
+                          )}
+                        >
+                          {new Date(s.startsAt).toLocaleTimeString('en-IN', {
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}{' '}
+                          · {s.batchName}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {cancelled
+                            ? 'Cancelled'
+                            : done
+                              ? `${s.present} of ${s.enrolled} present`
+                              : s.checkinOpen
+                                ? 'Check-in open'
+                                : s.status === 'scheduled' && new Date(s.startsAt).getTime() < now
+                                  ? 'Not marked'
+                                  : `${s.enrolled} students`}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </div>
         </section>
-      )}
+      }
 
-      {(
+      {
         <section aria-labelledby="fees-heading">
           <div className="mb-2 flex items-center justify-between">
             <h2 id="fees-heading" className="font-semibold">
@@ -267,28 +305,29 @@ export function TeacherHome({ name }: { name: string }) {
               </>
             ) : (
               <>
-            <Card className="p-4">
-              <div className="text-xs text-muted-foreground">To collect</div>
-              <div className="text-xl font-semibold">{formatMoney(fees.outstanding)}</div>
-            </Card>
-            <Card className="p-4">
-              <div className="text-xs text-muted-foreground">Collected</div>
-              <div className="text-xl font-semibold">{formatMoney(fees.collectedThisMonth)}</div>
-              <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden>
-                <div
-                  className="h-1.5 rounded-full bg-success"
-                  style={{
-                    width: `${Math.min(100, Math.round((fees.collectedThisMonth / Math.max(1, fees.collectedThisMonth + fees.outstanding)) * 100))}%`,
-                  }}
-                />
-              </div>
-            </Card>
-          
+                <Card className="p-4">
+                  <div className="text-xs text-muted-foreground">To collect</div>
+                  <div className="text-xl font-semibold">{formatMoney(fees.outstanding)}</div>
+                </Card>
+                <Card className="p-4">
+                  <div className="text-xs text-muted-foreground">Collected</div>
+                  <div className="text-xl font-semibold">
+                    {formatMoney(fees.collectedThisMonth)}
+                  </div>
+                  <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden>
+                    <div
+                      className="h-1.5 rounded-full bg-success"
+                      style={{
+                        width: `${Math.min(100, Math.round((fees.collectedThisMonth / Math.max(1, fees.collectedThisMonth + fees.outstanding)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </Card>
               </>
             )}
           </div>
         </section>
-      )}
+      }
 
       {batches && batches.length > 0 && (
         <section aria-labelledby="batches-heading">
@@ -303,11 +342,16 @@ export function TeacherHome({ name }: { name: string }) {
           <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0">
             {batches.map((b) => (
               <li key={b.id} className="min-w-[200px] snap-start md:min-w-0">
-                <Link href={`${base}/batches/${b.id}`} className="block h-full rounded-xl border bg-card p-3 text-foreground hover:bg-accent">
+                <Link
+                  href={`${base}/batches/${b.id}`}
+                  className="block h-full rounded-xl border bg-card p-3 text-foreground hover:bg-accent"
+                >
                   <div className="font-medium">{b.name}</div>
                   <div className="text-xs text-muted-foreground">
                     {b.activeStudents} students ·{' '}
-                    {Array.from(new Set(b.schedule.map((r) => WEEKDAYS[r.weekday]?.slice(0, 3)))).join(', ')}
+                    {Array.from(
+                      new Set(b.schedule.map((r) => WEEKDAYS[r.weekday]?.slice(0, 3))),
+                    ).join(', ')}
                   </div>
                   <div className="mt-2 text-xs text-muted-foreground">
                     {nextClass[b.id]

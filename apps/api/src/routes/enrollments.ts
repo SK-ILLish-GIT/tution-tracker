@@ -370,7 +370,7 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
           throw badRequest('BATCH_ARCHIVED', 'The target batch is archived');
         }
         await c.query(
-          "UPDATE enrollment SET status = 'transferred', left_on = current_date, credit_balance = 0 WHERE id = $1",
+          "UPDATE enrollment SET status = 'transferred', left_on = (now() AT TIME ZONE (SELECT timezone FROM institute WHERE id = app_current_institute()))::date, credit_balance = 0 WHERE id = $1",
           [id],
         );
         const { rows } = await c.query<{ id: string }>(

@@ -80,3 +80,29 @@ export function requireApproved(request: FastifyRequest): void {
     throw forbidden('INSTITUTE_NOT_APPROVED', 'This workspace is awaiting approval');
   }
 }
+
+/**
+ * For routes about the student themself, across tuitions: accepts a profile token (signed in with no
+ * tuition) or a student token (signed in inside a tuition), and sets request.personId from the token.
+ */
+export async function personGuard(request: FastifyRequest): Promise<void> {
+  await authenticate(request);
+  const { role, sub } = request.user;
+  const db = request.server.db.platform;
+  if (role === 'person') {
+    const { rows } = await db.query("SELECT 1 FROM person WHERE id = $1 AND status = 'active'", [sub]);
+    if (!rows[0]) throw unauthorized();
+    request.personId = sub;
+    return;
+  }
+  if (role === 'student') {
+    const { rows } = await db.query<{ person_id: string | null }>(
+      `SELECT person_id FROM app_user WHERE id = $1 AND role = 'student' AND status = 'active'`,
+      [sub],
+    );
+    if (!rows[0]?.person_id) throw unauthorized();
+    request.personId = rows[0].person_id;
+    return;
+  }
+  throw forbidden();
+}

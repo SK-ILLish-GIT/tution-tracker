@@ -67,7 +67,10 @@ function Trend({ entries, warnBelow }: { entries: Entry[]; warnBelow: number }) 
   const H = 130;
   const x = (i: number) => 20 + (i * (W - 40)) / (months.length - 1);
   // Zoom the scale to the data (and the warning line) so ups and downs are visible.
-  const lo = Math.max(0, Math.floor((Math.min(warnBelow, ...have.map((p) => p.pct!)) - 10) / 10) * 10);
+  const lo = Math.max(
+    0,
+    Math.floor((Math.min(warnBelow, ...have.map((p) => p.pct!)) - 10) / 10) * 10,
+  );
   const y = (pct: number) => 10 + ((100 - pct) / (100 - lo)) * (H - 30);
   const path = have
     .map((p, k) => `${k === 0 ? 'M' : 'L'}${x(points.indexOf(p))},${y(p.pct!)}`)
@@ -108,12 +111,7 @@ function Trend({ entries, warnBelow }: { entries: Entry[]; warnBelow: number }) 
               stroke="hsl(var(--ui-border))"
               strokeDasharray="4 4"
             />
-            <text
-              x="20"
-              y={y(warnBelow) + 11}
-              fontSize="9"
-              fill="hsl(var(--muted-foreground))"
-            >
+            <text x="20" y={y(warnBelow) + 11} fontSize="9" fill="hsl(var(--muted-foreground))">
               Warning level {warnBelow}%
             </text>
             <path

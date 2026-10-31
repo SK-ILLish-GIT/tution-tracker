@@ -58,7 +58,9 @@ export function ClassesScreen() {
   const to = iso(days[6]!);
 
   const [items, setItems] = useState<Item[] | null>(null);
-  const [holidays, setHolidays] = useState<{ id: string; date: string; name: string; batchId: string | null }[]>([]);
+  const [holidays, setHolidays] = useState<
+    { id: string; date: string; name: string; batchId: string | null }[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [reload, setReload] = useState(0);
@@ -111,7 +113,9 @@ export function ClassesScreen() {
       <ol className="flex gap-1" aria-label="Week">
         {days.map((d) => {
           const key = iso(d);
-          const count = (items ?? []).filter((i) => i.day === key && i.status !== 'cancelled').length;
+          const count = (items ?? []).filter(
+            (i) => i.day === key && i.status !== 'cancelled',
+          ).length;
           return (
             <li key={key} className="flex-1">
               <button
@@ -125,7 +129,13 @@ export function ClassesScreen() {
               >
                 <span>{LETTERS[d.getDay()]}</span>
                 <span className="text-sm font-semibold text-foreground">{d.getDate()}</span>
-                <span className="text-[10px]">{items === null ? ' ' : count > 0 ? `${count} class${count > 1 ? 'es' : ''}` : ' '}</span>
+                <span className="text-[10px]">
+                  {items === null
+                    ? ' '
+                    : count > 0
+                      ? `${count} class${count > 1 ? 'es' : ''}`
+                      : ' '}
+                </span>
               </button>
             </li>
           );
@@ -133,12 +143,19 @@ export function ClassesScreen() {
       </ol>
 
       <h2 className="font-semibold">
-        {parse(selected).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
+        {parse(selected).toLocaleDateString('en-IN', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        })}
       </h2>
       {holidays
         .filter((h) => h.date === selected)
         .map((h) => (
-          <div key={h.id} className="flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm text-accent-foreground">
+          <div
+            key={h.id}
+            className="flex items-center justify-between rounded-xl bg-accent px-3 py-2 text-sm text-accent-foreground"
+          >
             <span>
               Holiday: {h.name} · {h.batchId ? 'one batch' : 'all batches'}
             </span>
@@ -147,7 +164,11 @@ export function ClassesScreen() {
             </Button>
           </div>
         ))}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {items === null ? (
         <Skeleton className="h-32 w-full rounded-xl" />
       ) : dayItems.length === 0 ? (

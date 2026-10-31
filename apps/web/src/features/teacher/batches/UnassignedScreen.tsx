@@ -29,6 +29,14 @@ interface Student {
   createdAt: string;
 }
 
+interface JoinRequest {
+  id: string;
+  createdAt: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+}
+
 interface Batch {
   id: string;
   name: string;
@@ -59,6 +67,7 @@ export function UnassignedScreen() {
   const { request, institute } = useAuth();
   const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
   const [students, setStudents] = useState<Student[] | null>(null);
+  const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -69,10 +78,12 @@ export function UnassignedScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [s, b] = await Promise.all([
+      const [s, b, r] = await Promise.all([
         request<{ students: Student[] }>('/students?unassigned=true&pageSize=100'),
         request<{ batches: Batch[] }>('/batches?status=active'),
+        request<{ requests: JoinRequest[] }>('/join-requests'),
       ]);
+      setRequests(r.requests);
       setStudents([...s.students].sort((a, b2) => b2.createdAt.localeCompare(a.createdAt)));
       setBatches(b.batches);
     } catch (err) {
@@ -94,6 +105,20 @@ export function UnassignedScreen() {
     setPicked(new Set());
     setBulkBatch(null);
   };
+
+  async function decide(r: JoinRequest, kind: 'approve' | 'reject') {
+    try {
+      await request(`/join-requests/${r.id}/${kind}`, { body: {} });
+      toast.success(
+        kind === 'approve'
+          ? `${r.fullName} approved. Add them to a batch below`
+          : 'Request declined',
+      );
+      await load();
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  }
 
   async function add() {
     if (!confirm) return;
@@ -151,7 +176,7 @@ export function UnassignedScreen() {
         </Button>
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold leading-tight">
-            {selecting ? `${picked.size} selected` : 'Not in a batch yet'}
+            {selecting ? `${picked.size} selected` : 'New students'}
           </h1>
           {!selecting && students && (
             <p className="text-xs text-muted-foreground">
@@ -173,6 +198,43 @@ export function UnassignedScreen() {
             </Button>
           ))}
       </header>
+
+      {!selecting && requests.length > 0 && (
+        <section aria-labelledby="req-h" className="space-y-2">
+          <h2 id="req-h" className="font-semibold">
+            Waiting for your approval · {requests.length}
+          </h2>
+          <ul className="space-y-2">
+            {requests.map((r) => (
+              <li key={r.id}>
+                <Card className="space-y-3 p-4">
+                  <div>
+                    <div className="font-medium">{r.fullName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {r.phone ? `${r.phone} · ` : ''}
+                      {r.email} · asked {signedUp(r.createdAt).replace('Signed up ', '')}
+                    </div>
+                  </div>
+                  {canWrite && (
+                    <div className="flex gap-2">
+                      <Button className="flex-1" onClick={() => void decide(r, 'approve')}>
+                        Approve
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => void decide(r, 'reject')}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  )}
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {students === null ? (
         <Skeleton className="h-40 w-full rounded-2xl" />

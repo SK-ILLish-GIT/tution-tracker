@@ -13,7 +13,8 @@ import { api, ApiError, type ApiErrorBody } from './api';
 
 export interface SessionUser {
   id: string;
-  role: 'teacher' | 'student';
+  /** `person` is a student's profile with no tuition open (see /me). */
+  role: 'teacher' | 'student' | 'person';
   email: string;
   fullName: string;
 }
@@ -26,10 +27,15 @@ export interface SessionInstitute {
   status: 'active' | 'suspended';
 }
 
-interface SessionResponse {
+export interface SessionResponse {
   accessToken: string;
   user: SessionUser;
-  institute: SessionInstitute;
+  /** Null for a profile that is not inside any tuition. */
+  institute: SessionInstitute | null;
+  /** Set when a signup sent a request that now waits for the teacher. */
+  pending?: { slug: string; name: string };
+  /** Set when a student signed in without naming a tuition: all the tuitions this password opens. */
+  tuitions?: { slug: string; name: string }[];
 }
 
 interface RequestOptions {
@@ -41,7 +47,9 @@ interface AuthState {
   loading: boolean;
   user: SessionUser | null;
   institute: SessionInstitute | null;
-  signIn(input: { slug: string; email: string; password: string }): Promise<SessionResponse>;
+  signIn(input: { slug?: string; email: string; password: string }): Promise<SessionResponse>;
+  /** A student moves to another of their tuitions. */
+  switchTuition(slug: string): Promise<SessionResponse>;
   signUpStudent(input: Record<string, string | undefined>): Promise<SessionResponse>;
   signOut(): Promise<void>;
   /** Calls the API as the signed-in user, refreshing the access token once if it has expired. */
@@ -75,6 +83,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback((s: SessionResponse | null) => {
     tokenRef.current = s?.accessToken ?? null;
     setSession(s);
+    // A student opens the tuition they used last next time they sign in.
+    if (s?.user.role === 'student' && s.institute) {
+      try {
+        localStorage.setItem('last-tuition', s.institute.slug);
+      } catch {
+        // Storage can be blocked; nothing depends on it.
+      }
+    }
   }, []);
 
   // Restore the session from the httpOnly refresh cookie on first load.
@@ -168,18 +184,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [update],
   );
 
+  const switchTuition = useCallback<AuthState['switchTuition']>(
+    async (slug) => {
+      const s = await request<SessionResponse>('/auth/switch', { body: { slug } });
+      update(s);
+      return s;
+    },
+    [request, update],
+  );
+
   const value = useMemo<AuthState>(
     () => ({
       loading,
       user: session?.user ?? null,
       institute: session?.institute ?? null,
       signIn,
+      switchTuition,
       signUpStudent,
       signOut,
       request,
       download,
     }),
-    [loading, session, signIn, signUpStudent, signOut, request, download],
+    [
+      loading,
+      session,
+      signIn,
+      switchTuition,
+      signUpStudent,
+      signOut,
+      request,
+      download,
+    ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -2,7 +2,8 @@ import type { Config } from './config.js';
 import type { Db } from './db/pool.js';
 import type { Mailer } from './mail.js';
 
-export type Role = 'teacher' | 'student' | 'platform';
+/** `person` is a student's profile signed in on its own, before (or outside) any tuition. */
+export type Role = 'teacher' | 'student' | 'platform' | 'person';
 
 export interface AuthPayload {
   sub: string;
@@ -36,5 +37,7 @@ declare module 'fastify' {
   }
   interface FastifyRequest {
     tenant: TenantContext | null;
+    /** Set by personGuard: the student's profile id, from a profile or a student token. */
+    personId?: string;
   }
 }

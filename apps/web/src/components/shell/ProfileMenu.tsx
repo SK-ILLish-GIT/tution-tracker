@@ -34,7 +34,7 @@ export function ProfileMenu() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  if (!user) return null;
+  if (!user || user.role === 'person') return null;
   const base = basePath(slug, user.role);
   const dark = mounted && resolvedTheme === 'dark';
   return (

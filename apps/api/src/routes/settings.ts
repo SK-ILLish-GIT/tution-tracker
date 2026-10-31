@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, withTenant } from '../db/pool.js';
 import { badRequest } from '../errors.js';
-import { teacherOnly, tenantGuard } from '../guards.js';
+import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
+import { newJoinCode } from '../people.js';
 
 interface Row {
   name: string;
@@ -12,10 +13,12 @@ interface Row {
   edit_window_days: number;
   low_attendance_pct: number;
   serious_attendance_pct: number;
+  join_code: string;
+  join_requires_approval: boolean;
 }
 
 const COLUMNS = `name, subject, contact_phone, invoice_due_day, edit_window_days,
-                 low_attendance_pct, serious_attendance_pct`;
+                 low_attendance_pct, serious_attendance_pct, join_code, join_requires_approval`;
 
 const present = (r: Row) => ({
   name: r.name,
@@ -25,6 +28,8 @@ const present = (r: Row) => ({
   editWindowDays: r.edit_window_days,
   lowAttendancePct: r.low_attendance_pct,
   seriousAttendancePct: r.serious_attendance_pct,
+  joinCode: r.join_code,
+  joinRequiresApproval: r.join_requires_approval,
 });
 
 const patchBody = z
@@ -36,6 +41,7 @@ const patchBody = z
     editWindowDays: z.number().int().min(0).max(60),
     lowAttendancePct: z.number().int().min(0).max(100),
     seriousAttendancePct: z.number().int().min(0).max(100),
+    joinRequiresApproval: z.boolean(),
   })
   .partial()
   .strict();
@@ -48,6 +54,7 @@ const COLUMN_OF: Record<keyof z.infer<typeof patchBody>, string> = {
   editWindowDays: 'edit_window_days',
   lowAttendancePct: 'low_attendance_pct',
   seriousAttendancePct: 'serious_attendance_pct',
+  joinRequiresApproval: 'join_requires_approval',
 };
 
 // The teacher's own workspace settings. Changes apply from now on; invoices already issued keep their due date.
@@ -60,6 +67,23 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
         request.tenant!.id,
       ]);
       return { settings: present(rows[0]!) };
+    });
+  });
+
+  // A new code stops the old one working, for a tuition whose code was shared too widely.
+  app.post('/settings/join-code/reset', { preHandler: [tenantGuard, teacherOnly, approvedOnly] }, async (request) => {
+    const tenantId = request.tenant!.id;
+    return withTenant(app.db.app, tenantId, async (c) => {
+      const code = newJoinCode();
+      await c.query('UPDATE institute SET join_code = $2 WHERE id = $1', [tenantId, code]);
+      await audit(c, {
+        instituteId: tenantId,
+        actorId: request.user.sub,
+        entity: 'institute',
+        entityId: tenantId,
+        action: 'settings.join_code_reset',
+      });
+      return { joinCode: code };
     });
   });
 

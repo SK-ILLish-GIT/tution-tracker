@@ -3,96 +3,150 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Field, FormError, formToObject } from '@/components/Field';
-import styles from '@/components/ui.module.css';
+import { toast } from 'sonner';
+import { TuitionPreview, type PublicTuition } from '@/features/public/TuitionPreview';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api, ApiError, describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
-interface Profile {
-  name: string;
-  slug: string;
-  subject: string | null;
-  contactPhone: string | null;
-}
-
-// A teacher's public page: their profile plus the student sign-up form.
-export default function WorkspacePage() {
+// A teacher's public page: who they are and what they teach, then a way to ask to join. A student with a
+// profile asks in one tap; a new student makes a profile here. Either way the teacher approves.
+export default function TuitionPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const { signUpStudent } = useAuth();
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const { signUpStudent, request, user, institute, loading } = useAuth();
+  const [info, setInfo] = useState<PublicTuition | null>(null);
   const [missing, setMissing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api<Profile>(`/public/institutes/${encodeURIComponent(slug)}`)
-      .then(setProfile)
+    api<PublicTuition>(`/public/institutes/${encodeURIComponent(slug)}`)
+      .then(setInfo)
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) setMissing(true);
-        else setError(describeError(err));
+        else toast.error(describeError(err));
       });
   }, [slug]);
+
+  // Already in this tuition: go in.
+  useEffect(() => {
+    if (!loading && user?.role === 'student' && institute?.slug === slug)
+      router.replace(`/${slug}/student`);
+  }, [loading, user, institute, slug, router]);
+
+  async function ask() {
+    setBusy(true);
+    try {
+      const res = await request<{ status: 'pending' | 'member' }>('/me/join', { body: { slug } });
+      toast.success(
+        res.status === 'member' ? 'You are in' : 'Request sent. Your teacher will approve it',
+      );
+      router.push('/me');
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'ALREADY_MEMBER') return router.push('/me');
+      toast.error(describeError(err));
+      setBusy(false);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
-    setError(null);
+    const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     try {
-      await signUpStudent({ ...formToObject(e.currentTarget), slug });
-      router.push(`/${slug}/student`);
+      const s = await signUpStudent({ ...v, slug });
+      if (s.pending || !s.institute) {
+        toast.success('Request sent. Your teacher will approve it');
+        router.push('/me');
+      } else {
+        router.push(`/${slug}/student`);
+      }
     } catch (err) {
-      setError(describeError(err));
+      toast.error(describeError(err));
       setBusy(false);
     }
   }
 
   if (missing) {
     return (
-      <main className={styles.page}>
-        <h1>Workspace not found</h1>
-        <p className={styles.muted}>Check the link your teacher gave you.</p>
+      <main className="mx-auto max-w-md p-6">
+        <h1 className="text-2xl font-semibold">Tuition not found</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Check the link your teacher gave you.</p>
       </main>
     );
   }
-  if (!profile) {
-    return (
-      <main className={styles.page}>
-        <p role="status">{error ?? 'Loading…'}</p>
-      </main>
-    );
-  }
+  const signedIn = !loading && (user?.role === 'student' || user?.role === 'person');
 
   return (
-    <main className={styles.page}>
-      <h1>{profile.name}</h1>
-      <p className={styles.muted}>
-        {[profile.subject, profile.contactPhone].filter(Boolean).join(' · ')}
-      </p>
-      <h2>Student sign-up</h2>
-      <form className={styles.form} onSubmit={onSubmit}>
-        <Field label="Your name" name="fullName" required autoComplete="name" />
-        <Field label="Email" name="email" type="email" required autoComplete="email" />
-        <Field label="Phone" name="phone" type="tel" required autoComplete="tel" />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
-          required
-          minLength={10}
-          autoComplete="new-password"
-          hint="At least 10 characters."
-        />
-        <Field label="Guardian name (optional)" name="guardianName" />
-        <Field label="Guardian phone (optional)" name="guardianPhone" type="tel" />
-        <FormError message={error} />
-        <button className={styles.button} disabled={busy}>
-          {busy ? 'Creating account…' : 'Create account'}
-        </button>
-      </form>
-      <p className={styles.muted}>
-        Already signed up? <Link href={`/login?workspace=${slug}`}>Sign in</Link>
-      </p>
+    <main className="mx-auto max-w-md space-y-6 p-6">
+      {info === null ? (
+        <Skeleton className="h-40 w-full rounded-xl" />
+      ) : (
+        <TuitionPreview info={info} />
+      )}
+
+      {signedIn ? (
+        <Card className="space-y-3 p-4">
+          <p className="text-sm">
+            Signed in as <b>{user!.fullName}</b>
+            <span className="block text-xs text-muted-foreground">{user!.email}</span>
+          </p>
+          <Button className="w-full" disabled={busy || !info} onClick={ask}>
+            {busy ? 'Sending…' : `Ask to join ${info?.name ?? ''}`}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Your teacher approves new students. Your name and phone are shared with them.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Not you?{' '}
+            <Link href="/login" className="font-medium text-primary">
+              Sign in with a different account
+            </Link>
+          </p>
+        </Card>
+      ) : (
+        <form onSubmit={onSubmit} className="space-y-4" aria-label="Create your profile">
+          <div>
+            <h2 className="font-semibold">Create your profile</h2>
+            <p className="text-xs text-muted-foreground">
+              One profile for all your tuitions. Your teacher approves your request to join.
+            </p>
+          </div>
+          {[
+            ['fullName', 'Your name', 'text', 'name', true],
+            ['email', 'Email', 'email', 'email', true],
+            ['phone', 'Phone', 'tel', 'tel', true],
+            ['password', 'Password (at least 10 characters)', 'password', 'new-password', true],
+            ['guardianName', 'Guardian name (optional)', 'text', 'off', false],
+            ['guardianPhone', 'Guardian phone (optional)', 'tel', 'off', false],
+          ].map(([name, label, type, auto, required]) => (
+            <div key={String(name)} className="space-y-1.5">
+              <Label htmlFor={String(name)}>{label}</Label>
+              <Input
+                id={String(name)}
+                name={String(name)}
+                type={String(type)}
+                autoComplete={String(auto)}
+                required={Boolean(required)}
+                minLength={name === 'password' ? 10 : undefined}
+              />
+            </div>
+          ))}
+          <Button type="submit" className="w-full" disabled={busy}>
+            {busy ? 'Sending…' : 'Create profile and ask to join'}
+          </Button>
+          <p className="text-center text-xs text-muted-foreground">
+            Already have a profile?{' '}
+            <Link href={`/login?workspace=${slug}`} className="font-medium text-primary">
+              Sign in
+            </Link>
+          </p>
+        </form>
+      )}
     </main>
   );
 }

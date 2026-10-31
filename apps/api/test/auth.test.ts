@@ -97,17 +97,27 @@ describe('approval gate', () => {
     });
     expect(approved.statusCode).toBe(200);
     expect(approved.json()).toMatchObject({ slug: t.slug, subject: 'Maths' });
-    expect((await studentSignup(ctx, t.slug)).res.statusCode).toBe(201);
+    // New students ask to join and wait for the teacher (the default).
+    expect((await studentSignup(ctx, t.slug)).res.statusCode).toBe(202);
   });
 
   it('rejects duplicate student emails within a workspace', async () => {
     const t = await registerTeacher(ctx);
     await platformAction(ctx, admin.token, t.instituteId, 'approve');
+    await ctx.db.platform.query('UPDATE institute SET join_requires_approval = false WHERE id = $1', [t.instituteId]);
     const first = await studentSignup(ctx, t.slug, 'dup@example.com');
     const second = await studentSignup(ctx, t.slug, 'DUP@example.com');
     expect(first.res.statusCode).toBe(201);
     expect(second.res.statusCode).toBe(409);
-    expect(second.res.json().error.code).toBe('EMAIL_TAKEN');
+    expect(second.res.json().error.code).toBe('ALREADY_MEMBER');
+    // The same email with a different password is a different person's attempt, not a second profile.
+    const other = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/student-signup',
+      payload: { slug: t.slug, fullName: 'Someone', email: 'dup@example.com', password: 'a-different-long-password-77', phone: '9000000000' },
+    });
+    expect(other.statusCode).toBe(409);
+    expect(other.json().error.code).toBe('EMAIL_TAKEN');
   });
 });
 
@@ -146,6 +156,17 @@ describe('refresh tokens', () => {
     const cookie2 = refreshed.cookies.find((c) => c.name === 'refresh')!.value;
     expect(cookie2).not.toBe(cookie1);
 
+    // A page change can cancel the reply that carried cookie2, so cookie1 works once more, briefly.
+    const grace = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/refresh',
+      cookies: { refresh: cookie1 },
+    });
+    expect(grace.statusCode).toBe(200);
+    // Later than the grace window, reuse of an old token is refused.
+    await ctx.db.platform.query(
+      "UPDATE refresh_token SET rotated_at = now() - interval '1 minute' WHERE rotated_at IS NOT NULL",
+    );
     const reuse = await ctx.app.inject({
       method: 'POST',
       url: '/api/v1/auth/refresh',

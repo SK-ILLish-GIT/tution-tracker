@@ -150,7 +150,7 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
       if (!res.rowCount) throw notFound('Student not found');
       if (status === 'inactive') {
         await c.query(
-          `UPDATE enrollment SET status = 'withdrawn', left_on = current_date
+          `UPDATE enrollment SET status = 'withdrawn', left_on = (now() AT TIME ZONE (SELECT timezone FROM institute WHERE id = app_current_institute()))::date
             WHERE student_id = $1 AND status = 'active'`,
           [id],
         );

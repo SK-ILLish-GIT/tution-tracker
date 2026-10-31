@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
 import { basePath, type Role } from '@/lib/paths';
@@ -11,6 +11,7 @@ import { isActive, NAV } from './nav';
 import { NotificationBell } from './NotificationBell';
 import { ProfileMenu } from './ProfileMenu';
 import { SearchSheet } from './SearchSheet';
+import { TuitionSwitcher } from './TuitionSwitcher';
 
 function Banners() {
   const { institute } = useAuth();
@@ -39,13 +40,28 @@ export function AppShell({ role, children }: { role: Role; children: React.React
   const { slug } = useParams<{ slug: string }>();
   const pathname = usePathname();
   const router = useRouter();
-  const { loading, user, institute } = useAuth();
+  const { loading, user, institute, switchTuition } = useAuth();
+  const tried = useRef<string | null>(null);
 
   useEffect(() => {
     if (loading) return;
-    if (!user || institute?.slug !== slug) router.replace(`/login?workspace=${slug}`);
-    else if (user.role !== role) router.replace(basePath(slug, user.role));
-  }, [loading, user, institute, slug, role, router]);
+    if (!user) return void router.replace(`/login?workspace=${slug}`);
+    // A profile that is not in any tuition has no workspace to show: send it to its own page.
+    if (user.role === 'person') return void router.replace('/me');
+    if (institute?.slug !== slug) {
+      // A student who follows a link into another of their own tuitions is moved there, not signed out.
+      if (user.role === 'student') {
+        if (tried.current !== slug) {
+          tried.current = slug;
+          switchTuition(slug).catch(() => router.replace(`/login?workspace=${slug}`));
+        }
+      } else {
+        router.replace(`/login?workspace=${slug}`);
+      }
+      return;
+    }
+    if (user.role !== role) router.replace(basePath(slug, user.role));
+  }, [loading, user, institute, slug, role, router, switchTuition]);
 
   if (loading || !user || !institute || institute.slug !== slug || user.role !== role) {
     return (
@@ -94,10 +110,14 @@ export function AppShell({ role, children }: { role: Role; children: React.React
 
       <div className="min-w-0">
         <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur">
-          <div className="min-w-0 md:invisible">
-            <div className="font-bold text-primary">{APP_NAME}</div>
-            <div className="truncate text-xs text-muted-foreground">{institute.name}</div>
-          </div>
+          {role === 'student' ? (
+            <TuitionSwitcher />
+          ) : (
+            <div className="min-w-0 md:invisible">
+              <div className="font-bold text-primary">{APP_NAME}</div>
+              <div className="truncate text-xs text-muted-foreground">{institute.name}</div>
+            </div>
+          )}
           <div className="flex items-center gap-1">
             {role === 'teacher' && <SearchSheet />}
             <NotificationBell />
