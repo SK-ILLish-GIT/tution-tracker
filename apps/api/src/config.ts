@@ -29,7 +29,7 @@ const schema = z
     BREACHED_PASSWORD_CHECK: z.enum(['true', 'false']).optional(),
     MAIL_TRANSPORT: z.enum(['log', 'smtp']).default('log'),
     SMTP_URL: z.string().optional(),
-    MAIL_FROM: z.string().default('AttendanceBuddy <no-reply@localhost>'),
+    MAIL_FROM: z.string().default('Tuitioni <no-reply@localhost>'),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;

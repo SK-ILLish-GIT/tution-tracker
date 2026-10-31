@@ -1,12 +1,11 @@
 'use client';
 
-import { ChevronRight, Plus, Search, UserPlus, X } from 'lucide-react';
+import { ChevronRight, Plus, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -31,14 +30,7 @@ interface Overview {
   lowAttendanceCount: number;
 }
 
-interface Student {
-  id: string;
-  fullName: string;
-  email: string;
-  activeBatches: number;
-}
-
-// Every batch as a card, with search across batches and students, and a nudge for new signups.
+// Every batch as a card, and a nudge for new signups. Search lives in the top bar.
 export function BatchesScreen() {
   const { slug } = useParams<{ slug: string }>();
   const { request } = useAuth();
@@ -46,9 +38,6 @@ export function BatchesScreen() {
   const [batches, setBatches] = useState<Batch[] | null>(null);
   const [waiting, setWaiting] = useState(0);
   const [overview, setOverview] = useState<Record<string, Overview>>({});
-  const [searching, setSearching] = useState(false);
-  const [q, setQ] = useState('');
-  const [found, setFound] = useState<Student[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,49 +60,14 @@ export function BatchesScreen() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (q.trim().length < 2) return setFound([]);
-    const t = setTimeout(() => {
-      request<{ students: Student[] }>(`/students?pageSize=6&q=${encodeURIComponent(q.trim())}`)
-        .then((r) => setFound(r.students))
-        .catch(() => undefined);
-    }, 250);
-    return () => clearTimeout(t);
-  }, [q, request]);
 
-  const needle = q.trim().toLowerCase();
-  const visible = (batches ?? []).filter(
-    (b) =>
-      (showArchived ? b.status === 'archived' : b.status === 'active') &&
-      (!needle || b.name.toLowerCase().includes(needle)),
+  const visible = (batches ?? []).filter((b) =>
+    showArchived ? b.status === 'archived' : b.status === 'active',
   );
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Batches</h1>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={searching ? 'Close search' : 'Search batches and students'}
-          onClick={() => {
-            setSearching((v) => !v);
-            setQ('');
-          }}
-        >
-          {searching ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
-        </Button>
-      </div>
-
-      {searching && (
-        <Input
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search batches and students"
-          aria-label="Search batches and students"
-        />
-      )}
+      <h1 className="text-2xl font-semibold">Batches</h1>
 
       <div className="flex gap-2" role="group" aria-label="Show">
         {[
@@ -142,29 +96,7 @@ export function BatchesScreen() {
         </p>
       )}
 
-      {found.length > 0 && (
-        <section aria-label="Students found">
-          <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Students</h2>
-          <ul className="space-y-2">
-            {found.map((s) => (
-              <li key={s.id}>
-                <Link
-                  href={`${base}/students/${s.id}`}
-                  className="flex items-center justify-between rounded-xl border bg-card px-3 py-3 text-sm text-foreground hover:bg-accent"
-                >
-                  <span>
-                    <span className="font-medium">{s.fullName}</span>
-                    <span className="block text-xs text-muted-foreground">{s.email}</span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {waiting > 0 && !needle && (
+      {waiting > 0 && (
         <Link
           href={`${base}/batches/unassigned`}
           className="flex items-center gap-3 rounded-2xl bg-accent px-4 py-3 text-accent-foreground"
@@ -181,7 +113,7 @@ export function BatchesScreen() {
         <Skeleton className="h-40 w-full rounded-2xl" />
       ) : visible.length === 0 ? (
         <Card className="p-5 text-sm text-muted-foreground">
-          {needle ? 'No batch matches.' : 'No batches yet. Tap + to create your first one.'}
+          No batches yet. Tap + to create your first one.
         </Card>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">

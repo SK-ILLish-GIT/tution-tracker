@@ -1,4 +1,4 @@
-# AttendanceBuddy
+# Tuitioni
 
 Attendance and monthly-fee tracking for **private tuition teachers**. One teacher is one workspace (tenant) with many batches; students sign up through the teacher's link. The platform owner approves teachers and bills them by student-count slab.
 

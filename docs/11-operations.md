@@ -1,6 +1,6 @@
 # 11 · Running It (Operations Guide)
 
-What you need to put AttendanceBuddy on a real server, keep it healthy, and recover it.
+What you need to put Tuitioni on a real server, keep it healthy, and recover it.
 
 ## What runs
 | Piece | What | Notes |

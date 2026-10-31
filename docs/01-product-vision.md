@@ -1,6 +1,6 @@
 # 01 · Product Vision
 
-## What is AttendanceBuddy?
+## What is Tuitioni?
 A multi-institute SaaS where teachers run **batches**, enroll **students**, and track two things:
 
 1. **Attendance** – per session, per student.

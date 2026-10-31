@@ -29,7 +29,7 @@
 | D22 | Platform billing: slabs 1–50 / 51–100 / 101–250 / 251–500 / 501–1000 / 1001+, ₹499 / ₹899 / ₹1,999 / ₹3,499 / ₹5,999 / custom, INR, monthly, in arrears, peak active count, first partial month waived, no trial |
 | D23 | Super-admin console in MVP; suspended workspace = read-only; teacher sees own slab and invoices |
 | D24 | Payment proof = text reference only; fee period = calendar month; no data import |
-| D25 | Hosting India (Mumbai), budget under ₹5,000/month, pg-boss instead of Redis; URLs `app.com/<slug>`; "AttendanceBuddy" is a working name |
+| D25 | Hosting India (Mumbai), budget under ₹5,000/month, pg-boss instead of Redis; URLs `app.com/<slug>`; the app is named **Tuitioni** (Bengali for private tuition; decided Oct 2026) |
 | D26 | Duplicate signups: block same email only |
 | D27 | Minors: guardian details stored, no consent flow |
 | D28 | Batch fee change applies to future invoices only |

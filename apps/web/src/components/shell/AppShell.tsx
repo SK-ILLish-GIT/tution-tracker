@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { isActive, NAV } from './nav';
 import { NotificationBell } from './NotificationBell';
 import { ProfileMenu } from './ProfileMenu';
+import { SearchSheet } from './SearchSheet';
 
 function Banners() {
   const { institute } = useAuth();
@@ -98,6 +99,7 @@ export function AppShell({ role, children }: { role: Role; children: React.React
             <div className="truncate text-xs text-muted-foreground">{institute.name}</div>
           </div>
           <div className="flex items-center gap-1">
+            {role === 'teacher' && <SearchSheet />}
             <NotificationBell />
             <ProfileMenu />
           </div>

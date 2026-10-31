@@ -1,4 +1,4 @@
-# AttendanceBuddy · Planning Docs
+# Tuitioni · Planning Docs
 
 Multi-institute SaaS for tracking **attendance** and **monthly fees** across batches. Target scale: ~10,000 students, 50 teachers, 200 batches.
 

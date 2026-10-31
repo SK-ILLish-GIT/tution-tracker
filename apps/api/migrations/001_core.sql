@@ -1,4 +1,4 @@
--- AttendanceBuddy core schema (docs/03-data-model.md).
+-- Tuitioni core schema (docs/03-data-model.md).
 -- Money is stored as integer minor units (paise).
 -- Tenant = institute (one private teacher). Every tenant table carries institute_id and is
 -- protected by row-level security keyed on the `app.institute_id` setting.
