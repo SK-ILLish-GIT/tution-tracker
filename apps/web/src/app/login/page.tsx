@@ -59,6 +59,13 @@ function LoginForm() {
         </button>
       </form>
       <p className={styles.muted}>
+        <Link
+          href={`/forgot-password${params.get('workspace') ? `?workspace=${params.get('workspace')}` : ''}`}
+        >
+          Forgot your password?
+        </Link>
+      </p>
+      <p className={styles.muted}>
         New teacher? <Link href="/register">Create a workspace</Link>
       </p>
     </main>

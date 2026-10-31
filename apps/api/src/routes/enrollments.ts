@@ -1,3 +1,4 @@
+import { isoDate as date } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -11,7 +12,6 @@ import { studentClashes } from '../sessions.js';
 
 // Money is in minor units (paise).
 const money = z.number().int().min(0).max(100_000_000);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const idParams = z.object({ id: z.string().uuid() });
 
 // A student pays either a custom fee or the batch fee less a fixed discount, not both.
@@ -242,9 +242,24 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
       const before = await loadEnrollment(c, id, true);
       if (!before) throw notFound('Enrollment not found');
       if (before.status !== 'active') throw badRequest('NOT_ACTIVE', 'This enrollment has ended');
+      // The leaving date is a record of when it really happened, and platform billing is based on
+      // it, so it cannot be before they joined or in the future.
+      const today = (
+        await c.query<{ today: string }>(
+          `SELECT (now() AT TIME ZONE i.timezone)::date::text AS today
+             FROM institute i WHERE i.id = $1`,
+          [tenantId],
+        )
+      ).rows[0]!.today;
+      if (body.leftOn && (body.leftOn < before.joined_on || body.leftOn > today)) {
+        throw badRequest(
+          'INVALID_DATE',
+          `The leaving date must be between ${before.joined_on} (when they joined) and today`,
+        );
+      }
       await c.query(
-        "UPDATE enrollment SET status = 'withdrawn', left_on = coalesce($2::date, current_date) WHERE id = $1",
-        [id, body.leftOn ?? null],
+        "UPDATE enrollment SET status = 'withdrawn', left_on = coalesce($2::date, $3::date) WHERE id = $1",
+        [id, body.leftOn ?? null, today],
       );
       await audit(c, {
         instituteId: tenantId,

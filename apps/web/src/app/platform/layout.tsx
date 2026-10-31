@@ -20,6 +20,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
 
   return (
     <div className={`${styles.page} ${styles.wide}`}>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <header className={styles.row}>
         <strong>{APP_NAME} · Platform</strong>
         <div className={styles.row}>
@@ -47,7 +50,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
           </Link>
         ))}
       </nav>
-      <main>{children}</main>
+      <main id="main" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }

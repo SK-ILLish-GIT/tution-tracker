@@ -51,6 +51,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`${styles.page} ${styles.wide}`}>
+      <a className="skip-link no-print" href="#main">
+        Skip to content
+      </a>
       <header className={`${styles.row} no-print`}>
         <div>
           <strong>{APP_NAME}</strong>
@@ -99,7 +102,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </p>
       )}
 
-      <main>{children}</main>
+      <main id="main" tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }

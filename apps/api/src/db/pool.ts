@@ -13,9 +13,12 @@ export interface Db {
   close(): Promise<void>;
 }
 
-export function createDb(urls: { app: string; platform: string }): Db {
-  const app = new pg.Pool({ connectionString: urls.app, max: 10 });
-  const platform = new pg.Pool({ connectionString: urls.platform, max: 3 });
+export function createDb(
+  urls: { app: string; platform: string },
+  pool: { appMax?: number; platformMax?: number } = {},
+): Db {
+  const app = new pg.Pool({ connectionString: urls.app, max: pool.appMax ?? 10 });
+  const platform = new pg.Pool({ connectionString: urls.platform, max: pool.platformMax ?? 3 });
   return {
     app,
     platform,

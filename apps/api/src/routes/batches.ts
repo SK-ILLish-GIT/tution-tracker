@@ -1,3 +1,4 @@
+import { isoDate as date } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -8,7 +9,6 @@ import { batchClashes, generateSessions, resyncBatchSessions } from '../sessions
 
 // Money is in minor units (paise), e.g. ₹1,500 = 150000.
 const money = z.number().int().min(0).max(100_000_000);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (24-hour)');
 
 const scheduleRule = z.object({
@@ -298,7 +298,13 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
-      const res = await c.query("UPDATE batch SET status = 'archived' WHERE id = $1", [id]);
+      // The archive day is kept so billing still counts the batch's students up to that day.
+      const res = await c.query(
+        `UPDATE batch b SET status = 'archived', archived_on = (now() AT TIME ZONE i.timezone)::date
+           FROM institute i
+          WHERE b.id = $1 AND i.id = b.institute_id AND b.status = 'active'`,
+        [id],
+      );
       if (!res.rowCount) throw notFound('Batch not found');
       // Archived batches are read-only: drop their future untouched sessions.
       await c.query(

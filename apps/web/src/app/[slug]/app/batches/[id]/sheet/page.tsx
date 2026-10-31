@@ -88,7 +88,7 @@ export default function AttendanceSheetPage() {
               <tr>
                 <th>Student</th>
                 {sheet.sessions.map((s) => (
-                  <th key={s.id} title={s.time}>
+                  <th key={s.id} scope="col" title={s.time}>
                     {s.day.slice(8)}
                   </th>
                 ))}

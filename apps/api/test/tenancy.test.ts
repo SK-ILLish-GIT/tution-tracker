@@ -57,11 +57,16 @@ describe('cross-tenant isolation (row-level security)', () => {
     ).rejects.toThrow(/row-level security|violates/i);
   });
 
-  it("cannot update another tenant's institute row", async () => {
-    const res = await withTenant(ctx.db.app, a.instituteId, (c) =>
-      c.query("UPDATE institute SET name = 'hijacked' WHERE id = $1", [b.instituteId]),
-    );
-    expect(res.rowCount).toBe(0);
+  it("cannot update any institute row, its own or another tenant's", async () => {
+    // The application role has no UPDATE right on institute at all (only the platform role changes
+    // approval and suspension), which is stricter than row-level security alone.
+    for (const target of [a.instituteId, b.instituteId]) {
+      await expect(
+        withTenant(ctx.db.app, a.instituteId, (c) =>
+          c.query("UPDATE institute SET name = 'hijacked' WHERE id = $1", [target]),
+        ),
+      ).rejects.toThrow(/permission denied/i);
+    }
   });
 
   it("cannot read or revoke another tenant's refresh tokens", async () => {

@@ -1,3 +1,4 @@
+import { isoDate as date } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, withTenant } from '../db/pool.js';
@@ -5,8 +6,6 @@ import { notFound } from '../errors.js';
 import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
 import { notifySessionsCancelled } from '../notify.js';
 import { generateSessions } from '../sessions.js';
-
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 
 const createBody = z.object({
   date,

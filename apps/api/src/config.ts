@@ -10,6 +10,8 @@ const schema = z
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     WEB_ORIGIN: z.string().default('http://localhost:3000'),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().default(10),
+    /** Most database connections the API holds for tenant requests (Postgres must allow at least this many). */
+    DB_POOL_MAX: z.coerce.number().int().min(2).max(100).default(10),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     /**
      * Whether to believe X-Forwarded-For. Leave it false unless the API sits behind a reverse proxy

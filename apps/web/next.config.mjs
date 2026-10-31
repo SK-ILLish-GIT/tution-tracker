@@ -1,11 +1,49 @@
 const apiOrigin = process.env.API_ORIGIN ?? 'http://localhost:4000';
+const isProduction = process.env.NODE_ENV === 'production';
+
+// Browser protections sent with every page. The content policy only applies to a production build:
+// the development server needs inline and eval'd scripts for hot reloading.
+//  - Pages load only their own scripts, styles, images and API calls, nothing from other sites.
+//  - 'unsafe-inline' is needed because the framework writes inline scripts and the theme script
+//    runs before first paint; replacing both with nonces is a later improvement.
+//  - Nobody may put the app in a frame (clickjacking), and forms can only post back to the app.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const securityHeaders = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+  ...(isProduction
+    ? [
+        { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+        // Only meaningful over HTTPS, which production requires.
+        { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+      ]
+    : []),
+];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   // Same-origin API access, so the httpOnly refresh cookie works without CORS or third-party cookies.
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiOrigin}/api/:path*` }];
+  },
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders }];
   },
 };
 

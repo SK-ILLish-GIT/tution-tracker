@@ -48,7 +48,11 @@ export async function buildApp(config: Config, db: Db, deps: Deps = {}): Promise
             ],
           },
     // Only believe X-Forwarded-For when told a trusted proxy is in front (see config.ts).
-    trustProxy: config.trustProxy,
+    trustProxy:
+      typeof config.trustProxy === 'number'
+        ? // Believe only the nearest N proxies; hop 0 is the connection itself.
+          (_address: string, hop: number) => hop < (config.trustProxy as number)
+        : config.trustProxy,
     // Every body here is a small JSON document.
     bodyLimit: 100 * 1024,
   });

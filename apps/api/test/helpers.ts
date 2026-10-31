@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { buildApp } from '../src/app.js';
+import { buildApp, type Deps } from '../src/app.js';
+import type { Mailer } from '../src/mail.js';
 import { loadConfig } from '../src/config.js';
 import { createDb, type Db } from '../src/db/pool.js';
 import { hashPassword } from '../src/security.js';
@@ -13,16 +14,21 @@ export interface TestCtx {
   close(): Promise<void>;
 }
 
-export async function startApp(): Promise<TestCtx> {
+export async function startApp(
+  overrides: { env?: Record<string, string>; deps?: Deps } = {},
+): Promise<TestCtx> {
   const config = loadConfig({
     NODE_ENV: 'test',
     DATABASE_URL: testUrls.app,
     PLATFORM_DATABASE_URL: testUrls.platform,
     JWT_SECRET: 'test-secret-test-secret-test-secret-123',
     AUTH_RATE_LIMIT_MAX: '1000',
+    ...overrides.env,
   });
   const db = createDb({ app: config.DATABASE_URL, platform: config.PLATFORM_DATABASE_URL });
-  const app = await buildApp(config, db);
+  // Tests never send real email: mail goes to an in-memory outbox (ctx.app.mailer.outbox).
+  const mailer: Mailer = { outbox: [], send: async (m) => void mailer.outbox!.push(m) };
+  const app = await buildApp(config, db, { mailer, ...overrides.deps });
   await app.ready();
   return {
     app,

@@ -6,6 +6,7 @@ import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
 import { notifySessionsCancelled } from '../notify.js';
+import { AttemptThrottle } from '../throttle.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 
@@ -60,21 +61,10 @@ function assertMarkable(s: SessionRow): void {
   }
 }
 
-// Failed check-in codes are limited per student and class. In memory is enough for one API instance.
-const MAX_FAILED = 5;
-const FAIL_WINDOW_MS = 10 * 60 * 1000;
-const failures = new Map<string, { count: number; resetAt: number }>();
-function tooManyFailures(key: string): boolean {
-  const f = failures.get(key);
-  if (!f || f.resetAt < Date.now()) return false;
-  return f.count >= MAX_FAILED;
-}
-function recordFailure(key: string): void {
-  const f = failures.get(key);
-  if (!f || f.resetAt < Date.now())
-    failures.set(key, { count: 1, resetAt: Date.now() + FAIL_WINDOW_MS });
-  else f.count += 1;
-}
+// Check-in code guesses are counted before the code is compared (see AttemptThrottle), per student
+// and class, and again for the class as a whole so many students cannot share the guessing.
+const guessesPerStudent = new AttemptThrottle(5, 10 * 60 * 1000);
+const guessesPerClass = new AttemptThrottle(150, 10 * 60 * 1000);
 
 interface RosterRow {
   enrollment_id: string;
@@ -376,7 +366,8 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       .parse(request.body);
     const tenantId = request.tenant!.id;
     const key = `${id}:${request.user.sub}`;
-    if (tooManyFailures(key)) {
+    // Reserve the attempt now. It is given back below only if the code turns out to be right.
+    if (!guessesPerStudent.attempt(key) || !guessesPerClass.attempt(id)) {
       throw new AppError(429, 'RATE_LIMITED', 'Too many wrong codes. Ask your teacher for help.');
     }
     return withTenant(app.db.app, tenantId, async (c) => {
@@ -391,7 +382,6 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       const s = await loadSession(c, id, true);
       if (!s.checkin_open) throw conflict('CHECKIN_CLOSED', 'Check-in is not open for this class');
       if (s.checkin_code !== code) {
-        recordFailure(key);
         throw badRequest('INVALID_CODE', 'That code is not right. Check with your teacher.');
       }
       const res = await c.query(
@@ -400,7 +390,8 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
          ON CONFLICT (session_id, enrollment_id) DO NOTHING`,
         [tenantId, id, rows[0].enrollment_id],
       );
-      failures.delete(key);
+      guessesPerStudent.clear(key);
+      guessesPerClass.release(id);
       return { checkedIn: true, alreadyCheckedIn: res.rowCount === 0 };
     });
   });

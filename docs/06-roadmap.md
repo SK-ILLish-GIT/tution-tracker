@@ -48,7 +48,8 @@ Status: slab editor, monthly invoices in arrears from the peak student count, pe
 - Suspended-tenant handling at login
 - **Exit:** you can onboard institutes and bill them by slab.
 
-## Phase 5 · Hardening & pilot (~2 weeks)
+## Phase 5 · Hardening & pilot (~2 weeks) — **hardening built; the pilot itself is next, see docs/12-pilot-plan.md**
+Status: independent security review and fixes ([09](09-security-review.md)), load test at 10,000 students ([10](10-performance.md)), password reset by email, breached-password check, production configuration guards and security headers, accessibility pass, backup script and a passed restore drill, operations guide ([11](11-operations.md)) and pilot plan ([12](12-pilot-plan.md)). Open before inviting teachers: try real email delivery, deploy once on the real host, re-run the load test there, and give pilot teachers a way to ask for help (the help page and contact form were never built).
 - Performance test with ~10k students seeded data
 - Security review, accessibility pass, backup/restore drill
 - Pilot with **1–3 teachers you know**, hands-on; fix feedback before onboarding the rest toward 50

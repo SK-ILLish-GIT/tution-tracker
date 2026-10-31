@@ -1,3 +1,4 @@
+import { isoDate as date } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -10,7 +11,6 @@ import { formatRupees, notify, teacherIds } from '../notify.js';
 
 // Money is in minor units (paise).
 const money = z.number().int().min(1).max(100_000_000);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
 const idParams = z.object({ id: z.string().uuid() });
 const methods = z.enum(['cash', 'upi', 'bank', 'other']);
@@ -115,11 +115,32 @@ function invoiceTitle(inv: Pick<InvoiceRow, 'kind' | 'period'>): string {
   return `Fee for ${month}`;
 }
 
-async function loadInvoice(c: pg.PoolClient, id: string, lock = false): Promise<InvoiceRow> {
-  const { rows } = await c.query<InvoiceRow>(
-    `${INVOICE_SELECT} WHERE inv.id = $1 ${lock ? 'FOR UPDATE OF inv' : ''}`,
+/**
+ * Locks a payment request for a decision. The invoice is locked first and the request second, in
+ * every code path (voiding does the same), so two staff actions on one invoice wait for each other
+ * instead of deadlocking, and a payment can never be recorded on an invoice being cancelled.
+ */
+async function lockClaim(c: pg.PoolClient, id: string): Promise<ClaimRow | undefined> {
+  const peek = await c.query<{ invoice_id: string }>(
+    'SELECT invoice_id FROM payment_claim WHERE id = $1',
     [id],
   );
+  if (!peek.rows[0]) return undefined;
+  await c.query('SELECT 1 FROM invoice WHERE id = $1 FOR UPDATE', [peek.rows[0].invoice_id]);
+  const { rows } = await c.query<ClaimRow>('SELECT * FROM payment_claim WHERE id = $1 FOR UPDATE', [
+    id,
+  ]);
+  return rows[0];
+}
+
+/**
+ * With `lock`, takes the row lock in a statement of its own and only then reads the invoice. The
+ * read must come after the lock: the amount paid is worked out inside it, and a read that waited on
+ * the lock would still show the amount from before the payment that made it wait.
+ */
+async function loadInvoice(c: pg.PoolClient, id: string, lock = false): Promise<InvoiceRow> {
+  if (lock) await c.query('SELECT 1 FROM invoice WHERE id = $1 FOR UPDATE', [id]);
+  const { rows } = await c.query<InvoiceRow>(`${INVOICE_SELECT} WHERE inv.id = $1`, [id]);
   if (!rows[0]) throw notFound('Invoice not found');
   return rows[0];
 }
@@ -265,11 +286,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
-      const { rows } = await c.query<ClaimRow>(
-        'SELECT * FROM payment_claim WHERE id = $1 FOR UPDATE',
-        [id],
-      );
-      const claim = rows[0];
+      const claim = await lockClaim(c, id);
       if (!claim || claim.student_id !== request.user.sub)
         throw notFound('Payment request not found');
       if (claim.status !== 'pending')
@@ -475,11 +492,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     const { amount } = z.object({ amount: money.optional() }).parse(request.body ?? {});
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
-      const { rows } = await c.query<ClaimRow>(
-        'SELECT * FROM payment_claim WHERE id = $1 FOR UPDATE',
-        [id],
-      );
-      const claim = rows[0];
+      const claim = await lockClaim(c, id);
       if (!claim) throw notFound('Payment request not found');
       if (claim.status !== 'pending')
         throw conflict('ALREADY_DECIDED', 'This request was already handled');
@@ -537,11 +550,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       .parse(request.body);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
-      const { rows } = await c.query<ClaimRow>(
-        'SELECT * FROM payment_claim WHERE id = $1 FOR UPDATE',
-        [id],
-      );
-      const claim = rows[0];
+      const claim = await lockClaim(c, id);
       if (!claim) throw notFound('Payment request not found');
       if (claim.status !== 'pending')
         throw conflict('ALREADY_DECIDED', 'This request was already handled');

@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { notify, teacherIds } from '../notify.js';
-import { badRequest, conflict, forbidden, unauthorized } from '../errors.js';
+import { signInThrottle } from '../throttle.js';
+import { AppError, badRequest, conflict, forbidden, unauthorized } from '../errors.js';
 import {
   assertNotBreached,
   hashPassword,
@@ -60,6 +61,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       await verifyAgainstDummy(body.password);
       throw generic;
     }
+    // Per account, on top of the per-IP limit: a password cannot be guessed from many addresses.
+    // Counted before the password is checked, and cleared by a successful sign-in.
+    const throttleKey = `${institute.id}:${body.email.toLowerCase()}`;
+    if (!signInThrottle.attempt(throttleKey)) {
+      throw new AppError(
+        429,
+        'RATE_LIMITED',
+        'Too many sign-in attempts for this account. Wait a few minutes, or reset your password.',
+      );
+    }
 
     const result = await withTenant(app.db.app, institute.id, async (client) => {
       const { rows } = await client.query<SessionUser & { password_hash: string; status: string }>(
@@ -78,6 +89,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return { user, cookie };
     });
     if (!result) throw generic;
+    signInThrottle.clear(throttleKey);
 
     setRefreshCookie(app, reply, result.cookie);
     return sessionBody(signAccessToken(app, result.user, institute.id), result.user, institute);
@@ -176,15 +188,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       clearRefreshCookie(reply);
       throw unauthorized('Session expired');
     }
-    const institute = await app.db.app.query<SessionInstitute>(
-      'SELECT id, slug, name, approval_status, status FROM institute WHERE id = $1',
+    const institute = await app.db.app.query<SessionInstitute & { closed_at: Date | null }>(
+      'SELECT id, slug, name, approval_status, status, closed_at FROM institute WHERE id = $1',
       [instituteId],
     );
+    // A closed workspace can no longer start or extend a session (login already refuses it).
+    if (!institute.rows[0] || institute.rows[0].closed_at) {
+      clearRefreshCookie(reply);
+      throw unauthorized('Session expired');
+    }
     setRefreshCookie(app, reply, result.cookie);
     return sessionBody(
       signAccessToken(app, result.user, instituteId),
       result.user,
-      institute.rows[0]!,
+      institute.rows[0],
     );
   });
 
@@ -264,12 +281,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         [sha256(raw)],
       );
       const link = rows[0];
-      if (!link) return false;
-      const updated = await c.query(
-        "UPDATE app_user SET password_hash = $2 WHERE id = $1 AND status = 'active'",
+      if (!link) return null;
+      const updated = await c.query<{ email: string }>(
+        "UPDATE app_user SET password_hash = $2 WHERE id = $1 AND status = 'active' RETURNING email",
         [link.user_id, passwordHash],
       );
-      if (!updated.rowCount) return false;
+      if (!updated.rows[0]) return null;
       // The new password ends every existing session and any other pending link.
       await c.query(
         'UPDATE refresh_token SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
@@ -286,9 +303,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         entityId: link.user_id,
         action: 'password.reset',
       });
-      return true;
+      return { email: updated.rows[0].email };
     });
     if (!done) throw invalid();
+    signInThrottle.clear(`${instituteId}:${done.email.toLowerCase()}`);
     clearRefreshCookie(reply);
     return reply.code(204).send();
   });

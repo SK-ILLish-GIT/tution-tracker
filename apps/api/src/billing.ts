@@ -70,7 +70,8 @@ export function validateSlabs(
 /**
  * The most students enrolled at once on any day from `from` to `to` (inclusive, YYYY-MM-DD).
  * A student counts on every day they have an active enrollment, once however many batches they
- * are in. Students left in an archived batch no longer count.
+ * are in. A batch's students count up to the day it was archived and not after, so archiving
+ * can never lower the bill of a month that has already ended.
  */
 export async function peakActiveStudents(
   client: pg.Pool | pg.PoolClient,
@@ -85,7 +86,8 @@ export async function peakActiveStudents(
          JOIN enrollment e ON e.institute_id = $1
                           AND e.joined_on <= d.day::date
                           AND (e.left_on IS NULL OR e.left_on >= d.day::date)
-         JOIN batch b ON b.id = e.batch_id AND (b.status = 'active' OR e.left_on IS NOT NULL)
+         JOIN batch b ON b.id = e.batch_id
+                    AND (b.archived_on IS NULL OR d.day::date <= b.archived_on)
         GROUP BY d.day
      ) per_day`,
     [instituteId, from, to],

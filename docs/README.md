@@ -12,5 +12,9 @@ Multi-institute SaaS for tracking **attendance** and **monthly fees** across bat
 | [06-roadmap.md](06-roadmap.md) | Phases, post-MVP backlog, risks |
 | [07-open-questions.md](07-open-questions.md) | Decisions, assumptions, unresolved questions |
 | [08-platform-billing.md](08-platform-billing.md) | Slab-based billing of institutes, super-admin console |
+| [09-security-review.md](09-security-review.md) | Independent security review: findings, fixes, accepted risks, dependency audit |
+| [10-performance.md](10-performance.md) | Load test at 10,000 students: results and how to re-run |
+| [11-operations.md](11-operations.md) | Settings, deploying, backups and the restore drill, jobs, limits |
+| [12-pilot-plan.md](12-pilot-plan.md) | Checklist and success criteria for the first 1–3 teachers |
 
 Start with 07 to confirm assumptions; those answers can change docs 01–05.

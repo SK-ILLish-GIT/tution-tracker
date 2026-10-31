@@ -2,7 +2,7 @@
 
 Attendance and monthly-fee tracking for **private tuition teachers**. One teacher is one workspace (tenant) with many batches; students sign up through the teacher's link. The platform owner approves teachers and bills them by student-count slab.
 
-Planning docs live in [docs/](docs/README.md). This repo has finished **Phases 0–4b** (foundations, batches and enrollment, attendance, fees, notices and notifications, platform billing) of [the roadmap](docs/06-roadmap.md). Hardening and the pilot (Phase 5) remain.
+Planning docs live in [docs/](docs/README.md). This repo has finished **Phases 0–4b** (foundations, batches and enrollment, attendance, fees, notices and notifications, platform billing) and the **hardening** part of Phase 5 of [the roadmap](docs/06-roadmap.md). The pilot with 1–3 teachers is next ([docs/12-pilot-plan.md](docs/12-pilot-plan.md)).
 
 ## Layout
 
@@ -69,7 +69,15 @@ Planning docs live in [docs/](docs/README.md). This repo has finished **Phases 0
 - An invoice more than 30 days past due makes the teacher's workspace read-only (reads still work, with a banner and a notification). Paying or cancelling it lifts that automatically; a suspension you made by hand is only lifted by you
 - Teachers see their slab, this month's count and estimated charge, and every invoice on a Billing page; the super-admin console shows what is owed, overdue and received, and has a "Run billing now" button
 
-Not built yet: hardening and the pilot (Phase 5), email or WhatsApp delivery, online payment of platform invoices.
+**Phase 5 (hardening):**
+
+- An independent security review found no cross-tenant or student-to-teacher break and a handful of real hardening gaps, now fixed and tested (proxy-header spoofing, per-account sign-in lockout, check-in guess race, deactivated users, billing manipulation, payment/cancel race, impossible dates, database grants). Details and accepted risks: [docs/09-security-review.md](docs/09-security-review.md)
+- Password reset by email (one-hour, single-use links), a breached-password check, production start-up checks that refuse placeholder secrets, strict browser security headers, and a `/api/v1/health/ready` check
+- Load test at launch scale (50 teachers, 10,000 students, 585,000 attendance marks): every screen well under a second, nothing failed. `pnpm --filter @attendance/api load:seed` and `load:run`; results in [docs/10-performance.md](docs/10-performance.md)
+- Accessibility pass: colour contrast checked in light and dark, visible borders on inputs, a skip link, link target sizes, no sideways scrolling at 360 px
+- Backups: `ops/backup.sh` and `ops/restore-drill.sh` (restores into a scratch database, compares every table, checks tenant isolation still holds). Guide: [docs/11-operations.md](docs/11-operations.md). First-pilot checklist: [docs/12-pilot-plan.md](docs/12-pilot-plan.md)
+
+Not built yet: the pilot itself, a help page and contact form for teachers, email or WhatsApp delivery beyond password reset, online payment, and error tracking. Real email delivery and a deployment on real hosting have not been tried.
 
 ## Run it locally
 

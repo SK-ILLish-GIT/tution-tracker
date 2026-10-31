@@ -1,3 +1,4 @@
+import { isoDate as date } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -15,7 +16,6 @@ import { requireRole, teacherOnly, tenantGuard } from '../guards.js';
 
 // Money is in minor units (paise).
 const money = z.number().int().min(0).max(1_000_000_000);
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const idParams = z.object({ id: z.string().uuid() });
 
 const slabsBody = z.object({
@@ -204,10 +204,9 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const found = await client.query<InvoiceRow>(
-        `${INVOICE_SELECT} WHERE p.id = $1 FOR UPDATE OF p`,
-        [id],
-      );
+      // Lock first, read second (see loadInvoice in routes/fees.ts for why).
+      await client.query('SELECT 1 FROM platform_invoice WHERE id = $1 FOR UPDATE', [id]);
+      const found = await client.query<InvoiceRow>(`${INVOICE_SELECT} WHERE p.id = $1`, [id]);
       const inv = found.rows[0];
       if (!inv) throw notFound('Invoice not found');
       if (inv.status !== 'due')
@@ -242,13 +241,29 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
   app.post('/platform/invoices/:id/void', admin, async (request) => {
     const { id } = idParams.parse(request.params);
     z.object({ reason: z.string().trim().min(1, 'Give a reason').max(300) }).parse(request.body);
-    const found = await pool.query<InvoiceRow>(`${INVOICE_SELECT} WHERE p.id = $1`, [id]);
-    const inv = found.rows[0];
-    if (!inv) throw notFound('Invoice not found');
-    if (inv.status === 'void') throw conflict('ALREADY_VOID', 'This invoice is already void');
-    if (inv.paid > 0)
-      throw conflict('HAS_PAYMENTS', 'Payments were already recorded on this invoice');
-    await pool.query("UPDATE platform_invoice SET status = 'void' WHERE id = $1", [id]);
+    // Locked like a payment is, so a payment arriving at the same moment cannot land on an invoice
+    // that is being cancelled.
+    const client = await pool.connect();
+    let inv: InvoiceRow;
+    try {
+      await client.query('BEGIN');
+      // Lock first, read second (see loadInvoice in routes/fees.ts for why).
+      await client.query('SELECT 1 FROM platform_invoice WHERE id = $1 FOR UPDATE', [id]);
+      const found = await client.query<InvoiceRow>(`${INVOICE_SELECT} WHERE p.id = $1`, [id]);
+      const row = found.rows[0];
+      if (!row) throw notFound('Invoice not found');
+      if (row.status === 'void') throw conflict('ALREADY_VOID', 'This invoice is already void');
+      if (row.paid > 0)
+        throw conflict('HAS_PAYMENTS', 'Payments were already recorded on this invoice');
+      await client.query("UPDATE platform_invoice SET status = 'void' WHERE id = $1", [id]);
+      await client.query('COMMIT');
+      inv = row;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
     await restoreClearedWorkspaces(pool, { instituteId: inv.institute_id });
     const fresh = await pool.query<InvoiceRow>(`${INVOICE_SELECT} WHERE p.id = $1`, [id]);
     return { invoice: presentInvoice(fresh.rows[0]!) };

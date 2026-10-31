@@ -7,6 +7,7 @@ import {
   login,
   newStudent,
   startApp,
+  todayIst,
   type ApprovedTeacher,
   type TestCtx,
 } from './helpers.js';
@@ -152,8 +153,8 @@ describe('withdrawing and transferring', () => {
     const id = (await post(`/batches/${batchId}/enrollments`, { studentId: s.id })).json()
       .enrollment.id as string;
 
-    const out = await post(`/enrollments/${id}/withdraw`, { leftOn: '2030-01-15' });
-    expect(out.json().enrollment).toMatchObject({ status: 'withdrawn', leftOn: '2030-01-15' });
+    const out = await post(`/enrollments/${id}/withdraw`, { leftOn: todayIst() });
+    expect(out.json().enrollment).toMatchObject({ status: 'withdrawn', leftOn: todayIst() });
     expect((await post(`/enrollments/${id}/withdraw`)).json().error.code).toBe('NOT_ACTIVE');
 
     const back = await post(`/batches/${batchId}/enrollments`, { studentId: s.id });
