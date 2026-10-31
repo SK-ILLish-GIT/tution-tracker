@@ -55,6 +55,11 @@ Status: independent security review and fixes ([09](09-security-review.md)), loa
 - Pilot with **1–3 teachers you know**, hands-on; fix feedback before onboarding the rest toward 50
 - **Exit:** production launch.
 
+## Phase 6 · Design system and redesign (in progress; see [13-design-guide.md](13-design-guide.md))
+Status: **6a done** — Tailwind 3 + shadcn/ui, blue soft theme with Inter, light/dark through next-themes, teacher and student shells (sidebar on computers, bottom bar with More on phones, profile menu, notification popover or sheet), role URLs `/<workspace>/teacher` and `/<workspace>/student`, and a redirect from the old `/<workspace>/app/...` links. Screens are unchanged inside the shell. Not yet: Attendance tab and Fees badge (6b), `features/` folders, removal of the old CSS Modules (6e).
+
+Rebuild the screens on shadcn/ui, phone-first, screen by screen with the app working throughout: **6a** shell and theme · **6b** teacher daily loop · **6c** student · **6d** fees, batches, students, search, timetable, charts · **6e** notices, billing, super-admin, remove old styles. Small new API endpoints: timetable, attendance trend, collection by month, student profile.
+
 ## Post-MVP backlog (priority order, revisit with pilot feedback)
 1. Email notifications (invoice due, claim decisions)
 2. Receipts as PDF, Excel/PDF exports

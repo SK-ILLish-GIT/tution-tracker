@@ -1,44 +1,20 @@
 'use client';
 
+import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 import styles from './ui.module.css';
 
-type Theme = 'light' | 'dark' | 'system';
-
-function apply(theme: Theme) {
-  if (theme === 'system') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.setAttribute('data-theme', theme);
-}
-
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>('system');
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('theme');
-      if (saved === 'light' || saved === 'dark') setTheme(saved);
-    } catch {
-      // Storage can be blocked; the toggle still works for this visit.
-    }
-  }, []);
-
-  function change(next: Theme) {
-    setTheme(next);
-    apply(next);
-    try {
-      if (next === 'system') localStorage.removeItem('theme');
-      else localStorage.setItem('theme', next);
-    } catch {
-      // Ignore storage errors.
-    }
-  }
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   return (
     <label className={styles.hint}>
       Theme{' '}
       <select
-        value={theme}
-        onChange={(e) => change(e.target.value as Theme)}
+        value={mounted ? (theme ?? 'system') : 'system'}
+        onChange={(e) => setTheme(e.target.value)}
         className={styles.secondary}
         aria-label="Colour theme"
       >

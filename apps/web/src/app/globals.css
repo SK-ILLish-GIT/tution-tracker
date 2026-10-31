@@ -1,3 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* shadcn/ui tokens (HSL channels). Blue primary, soft large radius. */
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 215 22% 9%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 22% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 22% 9%;
+    --primary: 226 82% 55%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 20% 96%;
+    --secondary-foreground: 215 22% 12%;
+    --muted: 220 20% 96%;
+    --muted-foreground: 215 12% 38%;
+    --accent: 224 100% 96%;
+    --accent-foreground: 226 70% 35%;
+    --destructive: 4 74% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 216 16% 89%;
+    /* Edge of an input or outline button: 3:1 against the page. */
+    --input: 215 11% 48%;
+    --ring: 226 82% 55%;
+    --radius: 0.9rem;
+    --success: 158 90% 24%;
+    --warning: 38 100% 27%;
+  }
+  .dark {
+    --background: 215 22% 8%;
+    --foreground: 215 25% 95%;
+    --card: 215 20% 11%;
+    --card-foreground: 215 25% 95%;
+    --popover: 215 20% 11%;
+    --popover-foreground: 215 25% 95%;
+    --primary: 226 100% 74%;
+    --primary-foreground: 215 22% 8%;
+    --secondary: 215 18% 15%;
+    --secondary-foreground: 215 25% 95%;
+    --muted: 215 18% 15%;
+    --muted-foreground: 215 14% 66%;
+    --accent: 224 40% 20%;
+    --accent-foreground: 224 100% 85%;
+    --destructive: 5 100% 75%;
+    --destructive-foreground: 215 22% 8%;
+    --border: 215 16% 19%;
+    --input: 215 11% 48%;
+    --ring: 226 100% 74%;
+    --success: 148 60% 58%;
+    --warning: 40 85% 68%;
+  }
+}
+
 :root {
   --bg: #ffffff;
   --surface: #f6f7f9;
@@ -16,26 +72,7 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --bg: #0f1216;
-    --surface: #171b21;
-    --text: #eef1f5;
-    --muted: #9aa5b4;
-    --border: #2a313b;
-    --control-border: #6a7585;
-    --accent: #7b9bff;
-    --accent-text: #0f1216;
-    --danger: #ff8a80;
-    --danger-bg: #2a1614;
-    --warn-bg: #2b2210;
-    --warn: #f3c26b;
-    --ok: #55d28b;
-    color-scheme: dark;
-  }
-}
-
-:root[data-theme='dark'] {
+.dark {
   --bg: #0f1216;
   --surface: #171b21;
   --text: #eef1f5;
@@ -65,12 +102,7 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  font-family: var(--font-inter), system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }

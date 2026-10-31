@@ -20,7 +20,7 @@ Planning docs live in [docs/](docs/README.md). This repo has finished **Phases 0
 - Super-admin login, approve/reject/suspend/reactivate, per-teacher usage list
 - Suspended or closed workspaces are read-only
 - Full database schema (batches, sessions, attendance, fees, billing slabs) with **row-level security** per tenant
-- App shell with light/dark theme toggle
+- App shell on shadcn/ui: sidebar or bottom bar, notification bell, profile menu with theme (light, dark, device). Teacher screens live under `/<workspace>/teacher`, student screens under `/<workspace>/student`
 
 **Phase 1 (batches and enrollment):**
 
@@ -114,6 +114,8 @@ Web on http://localhost:3000, API on http://localhost:4000. The web app proxies 
 
 - Teachers register at `/register`, super-admin signs in at `/platform/login`.
 - After approval, students sign up at `/<workspace-name>`.
+
+**Demo data:** `ops/seed-demo-sharma.sql` fills a local `sharma-maths` workspace with more batches, students, five months of attendance, invoices, payments and upcoming classes (run once).
 
 ## Checks
 

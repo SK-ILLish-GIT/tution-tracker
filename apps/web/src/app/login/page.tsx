@@ -26,7 +26,7 @@ function LoginForm() {
         email: v.email ?? '',
         password: v.password ?? '',
       });
-      router.push(`/${session.institute.slug}/app`);
+      router.push(`/${session.institute.slug}/${session.user.role}`);
     } catch (err) {
       setError(describeError(err));
       setBusy(false);

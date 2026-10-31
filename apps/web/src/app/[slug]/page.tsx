@@ -40,7 +40,7 @@ export default function WorkspacePage() {
     setError(null);
     try {
       await signUpStudent({ ...formToObject(e.currentTarget), slug });
-      router.push(`/${slug}/app`);
+      router.push(`/${slug}/student`);
     } catch (err) {
       setError(describeError(err));
       setBusy(false);
