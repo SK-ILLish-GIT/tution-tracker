@@ -37,6 +37,9 @@ export function TeacherHome({ name }: { name: string }) {
   const { slug } = useParams<{ slug: string }>();
   const { request } = useAuth();
   const { batches, nextClass, error: batchError } = useBatches();
+  const todayIso = new Date().toLocaleDateString('en-CA');
+  const [selected, setSelected] = useState(todayIso);
+  const [otherDay, setOtherDay] = useState<TodayClass[] | null>(null);
   const [today, setToday] = useState<TodayClass[] | null>(null);
   const [unmarked, setUnmarked] = useState<Unmarked[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +77,17 @@ export function TeacherHome({ name }: { name: string }) {
       .catch((err) => setError(describeError(err)));
   }, [request]);
 
+  // Another day picked in the week strip: load just that day's classes.
+  useEffect(() => {
+    if (selected === todayIso) return;
+    setOtherDay(null);
+    request<{ sessions: (TodayClass & { cancelReason: string | null })[] }>(
+      `/sessions/range?from=${selected}&to=${selected}`,
+    )
+      .then((r) => setOtherDay(r.sessions.map((x) => ({ ...x, checkinOpen: false, awaitingApproval: 0, absent: 0 }))))
+      .catch((err) => setError(describeError(err)));
+  }, [request, selected, todayIso]);
+
   useEffect(() => {
     request<{ today: TodayClass[]; unmarked?: Unmarked[] }>('/sessions/today')
       .then((r) => {
@@ -86,6 +100,7 @@ export function TeacherHome({ name }: { name: string }) {
   const base = `/${slug}/teacher`;
   const now = Date.now();
   const todayDate = new Date(now);
+  const list = selected === todayIso ? today : otherDay;
   const hero = today?.find((s) => s.status === 'scheduled') ?? null;
   const classWeekdays = new Set((batches ?? []).flatMap((b) => b.schedule.map((r) => r.weekday)));
   const attention: { icon: typeof Receipt; tone: string; text: string; href: string }[] = [];
@@ -137,12 +152,13 @@ export function TeacherHome({ name }: { name: string }) {
       </header>
       <FormError message={error ?? batchError} />
 
-      <WeekStrip classWeekdays={classWeekdays} today={todayDate} base={base} />
+      <WeekStrip classWeekdays={classWeekdays} today={todayDate} selected={selected} onSelect={setSelected} />
 
+      <div className="h-44">
       {today === null || batches === null ? (
-        <Skeleton className="h-40 w-full rounded-2xl" />
+        <Skeleton className="h-full w-full rounded-2xl" />
       ) : batches.length === 0 ? (
-        <Card className="p-5">
+        <Card className="flex h-full flex-col justify-center p-5">
           <h2 className="font-semibold">Let’s get you started 🎉</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Create your first batch, then share your signup link so students can join.
@@ -154,7 +170,7 @@ export function TeacherHome({ name }: { name: string }) {
       ) : hero ? (
         <HeroCard cls={hero} base={base} now={now} />
       ) : (
-        <Card className="p-5">
+        <Card className="flex h-full flex-col justify-center p-5">
           <h2 className="font-semibold">
             {today.length > 0 ? 'All of today’s classes are done 👏' : 'No classes today'}
           </h2>
@@ -170,14 +186,29 @@ export function TeacherHome({ name }: { name: string }) {
           )}
         </Card>
       )}
+      </div>
 
-      {today && today.length > 0 && (
+      {(
         <section aria-labelledby="today-heading">
           <h2 id="today-heading" className="mb-2 font-semibold">
-            Today
+            {selected === todayIso
+              ? 'Today'
+              : new Date(`${selected}T12:00:00`).toLocaleDateString('en-IN', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })}
           </h2>
+          <div className="h-[10.5rem] overflow-y-auto rounded-xl border bg-card p-1">
+          {list === null ? (
+            <Skeleton className="h-full w-full rounded-lg" />
+          ) : list.length === 0 ? (
+            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              No classes on this day.
+            </p>
+          ) : (
           <ol className="space-y-1">
-            {today.map((s) => {
+            {list.map((s) => {
               const done = s.status === 'held';
               const cancelled = s.status === 'cancelled';
               return (
@@ -204,39 +235,21 @@ export function TeacherHome({ name }: { name: string }) {
                           ? `${s.present} of ${s.enrolled} present`
                           : s.checkinOpen
                             ? 'Check-in open'
-                            : `${s.enrolled} students`}
+                            : s.status === 'scheduled' && new Date(s.startsAt).getTime() < now
+                              ? 'Not marked'
+                              : `${s.enrolled} students`}
                     </span>
                   </Link>
                 </li>
               );
             })}
           </ol>
+          )}
+          </div>
         </section>
       )}
 
-      {attention.length > 0 && (
-        <section aria-labelledby="attention-heading">
-          <h2 id="attention-heading" className="mb-2 font-semibold">
-            Needs attention
-          </h2>
-          <ul className="space-y-2">
-            {attention.map((a) => (
-              <li key={a.text}>
-                <Link
-                  href={a.href}
-                  className="flex items-center gap-3 rounded-xl border bg-card px-3 py-3 text-sm text-foreground hover:bg-accent"
-                >
-                  <a.icon className={cn('h-5 w-5 shrink-0', a.tone)} aria-hidden />
-                  <span className="flex-1">{a.text}</span>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {fees && (
+      {(
         <section aria-labelledby="fees-heading">
           <div className="mb-2 flex items-center justify-between">
             <h2 id="fees-heading" className="font-semibold">
@@ -247,6 +260,13 @@ export function TeacherHome({ name }: { name: string }) {
             </Link>
           </div>
           <div className="grid grid-cols-2 gap-3">
+            {!fees ? (
+              <>
+                <Skeleton className="h-[5.75rem] rounded-xl" />
+                <Skeleton className="h-[5.75rem] rounded-xl" />
+              </>
+            ) : (
+              <>
             <Card className="p-4">
               <div className="text-xs text-muted-foreground">To collect</div>
               <div className="text-xl font-semibold">{formatMoney(fees.outstanding)}</div>
@@ -263,6 +283,9 @@ export function TeacherHome({ name }: { name: string }) {
                 />
               </div>
             </Card>
+          
+              </>
+            )}
           </div>
         </section>
       )}
@@ -297,6 +320,34 @@ export function TeacherHome({ name }: { name: string }) {
           </ul>
         </section>
       )}
+
+      <section aria-labelledby="attention-heading">
+        <h2 id="attention-heading" className="mb-2 font-semibold">
+          Needs attention{attention.length > 0 ? ` · ${attention.length}` : ''}
+        </h2>
+        <div className="h-40 overflow-y-auto">
+          {attention.length === 0 ? (
+            <p className="flex h-full items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
+              All clear 🎉
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {attention.map((a) => (
+                <li key={a.text}>
+                  <Link
+                    href={a.href}
+                    className="flex items-center gap-3 rounded-xl border bg-card px-3 py-3 text-sm text-foreground hover:bg-accent"
+                  >
+                    <a.icon className={cn('h-5 w-5 shrink-0', a.tone)} aria-hidden />
+                    <span className="flex-1">{a.text}</span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

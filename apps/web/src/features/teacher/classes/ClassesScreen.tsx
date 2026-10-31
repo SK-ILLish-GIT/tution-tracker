@@ -23,6 +23,8 @@ interface Item {
   day: string;
   present: number;
   enrolled: number;
+  checkinOpen: boolean;
+  awaiting: number;
 }
 
 const iso = (d: Date) =>
@@ -92,7 +94,7 @@ export function ClassesScreen() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Timetable</h1>
+        <h1 className="text-2xl font-semibold">Classes</h1>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" aria-label="Previous week" onClick={() => shift(-7)}>
             <ChevronLeft className="h-5 w-5" />
@@ -152,33 +154,65 @@ export function ClassesScreen() {
         <p className="text-sm text-muted-foreground">No classes on this day.</p>
       ) : (
         <ul className="space-y-2">
-          {dayItems.map((s) => (
-            <li key={s.id}>
-              <Link
-                href={`/${slug}/teacher/classes/${s.id}`}
-                className="flex items-center gap-3 rounded-xl border bg-card px-3 py-3 text-foreground hover:bg-accent"
-              >
-                <div className="w-20 text-sm font-medium">{clock(s.startsAt)}</div>
-                <div className="min-w-0 flex-1">
-                  <div className={cn('font-medium', s.status === 'cancelled' && 'line-through text-muted-foreground')}>
-                    {s.batchName}
+          {dayItems.map((s) => {
+            const now = Date.now();
+            const live =
+              s.status !== 'cancelled' &&
+              (s.checkinOpen ||
+                (s.status === 'scheduled' &&
+                  new Date(s.startsAt).getTime() <= now &&
+                  now < new Date(s.endsAt).getTime()));
+            return (
+              <li key={s.id}>
+                <Link
+                  href={`/${slug}/teacher/classes/${s.id}`}
+                  className={cn(
+                    'flex items-center gap-3 rounded-xl border px-3 py-3',
+                    live
+                      ? 'border-transparent bg-success text-primary-foreground ring-4 ring-success/25'
+                      : 'bg-card text-foreground hover:bg-accent',
+                  )}
+                >
+                  <div className="w-20 text-sm font-medium">{clock(s.startsAt)}</div>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={cn(
+                        'font-medium',
+                        s.status === 'cancelled' && 'line-through text-muted-foreground',
+                      )}
+                    >
+                      {s.batchName}
+                    </div>
+                    <div className={cn('text-xs', live ? 'opacity-90' : 'text-muted-foreground')}>
+                      {s.status === 'cancelled'
+                        ? (s.cancelReason ?? 'Cancelled')
+                        : live && s.checkinOpen
+                          ? `${s.awaiting} of ${s.enrolled} checked in`
+                          : live
+                            ? `In progress · ${s.enrolled} students`
+                            : s.status === 'held'
+                              ? `${s.present} of ${s.enrolled} present`
+                              : `${s.enrolled} students`}
+                    </div>
                   </div>
-                  <div className="text-xs text-muted-foreground">
-                    {s.status === 'cancelled'
-                      ? s.cancelReason ?? 'Cancelled'
-                      : s.status === 'held'
-                        ? `${s.present} of ${s.enrolled} present`
-                        : `${s.enrolled} students`}
-                  </div>
-                </div>
-                {s.status === 'held' && <Badge variant="secondary">Marked</Badge>}
-                {s.status === 'cancelled' && <Badge variant="outline">Cancelled</Badge>}
-                {s.status === 'scheduled' && new Date(s.endsAt).getTime() < Date.now() && (
-                  <Badge variant="destructive">Not marked</Badge>
-                )}
-              </Link>
-            </li>
-          ))}
+                  {live && (
+                    <span className="flex items-center gap-2 text-xs font-semibold">
+                      <span className="relative flex h-2.5 w-2.5">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
+                      </span>
+                      Live
+                    </span>
+                  )}
+                  {!live && s.status === 'held' && <Badge variant="secondary">Marked</Badge>}
+                  {s.status === 'cancelled' && <Badge variant="outline">Cancelled</Badge>}
+                  {!live && s.status === 'scheduled' && new Date(s.endsAt).getTime() < now && (
+                    <Badge variant="destructive">Not marked</Badge>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
       <Button

@@ -140,7 +140,11 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
         `SELECT s.id, s.batch_id, b.name AS batch_name, s.starts_at, s.ends_at, s.status, s.cancel_reason,
                 to_char(s.starts_at AT TIME ZONE i.timezone, 'YYYY-MM-DD') AS day,
                 (SELECT count(*) FROM attendance a WHERE a.session_id = s.id AND a.status = 'present')::int AS present,
-                (SELECT count(*) FROM enrollment e WHERE e.batch_id = s.batch_id AND e.status = 'active')::int AS enrolled
+                (SELECT count(*) FROM enrollment e WHERE e.batch_id = s.batch_id AND e.status = 'active')::int AS enrolled,
+                (s.checkin_code IS NOT NULL AND s.checkin_closes_at IS NULL AND s.list_approved_at IS NULL
+                   AND s.status <> 'cancelled' AND now() < s.ends_at + interval '2 hours') AS checkin_open,
+                (SELECT count(*) FROM attendance a WHERE a.session_id = s.id
+                    AND a.source = 'self_checkin' AND a.confirmed = false)::int AS awaiting
            FROM session s
            JOIN batch b ON b.id = s.batch_id AND b.status = 'active'
            JOIN institute i ON i.id = s.institute_id
@@ -160,6 +164,8 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
           day: r.day,
           present: r.present,
           enrolled: r.enrolled,
+          checkinOpen: r.checkin_open,
+          awaiting: r.awaiting,
         })),
       };
     });
