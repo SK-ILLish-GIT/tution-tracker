@@ -1,0 +1,164 @@
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { createDb, type Db } from '../src/db/pool.js';
+import { hashPassword } from '../src/security.js';
+import { testUrls } from './urls.js';
+
+export const PASSWORD = 'correct-horse-battery';
+
+export interface TestCtx {
+  app: FastifyInstance;
+  db: Db;
+  close(): Promise<void>;
+}
+
+export async function startApp(): Promise<TestCtx> {
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    DATABASE_URL: testUrls.app,
+    PLATFORM_DATABASE_URL: testUrls.platform,
+    JWT_SECRET: 'test-secret-test-secret-test-secret-123',
+    AUTH_RATE_LIMIT_MAX: '1000',
+  });
+  const db = createDb({ app: config.DATABASE_URL, platform: config.PLATFORM_DATABASE_URL });
+  const app = await buildApp(config, db);
+  await app.ready();
+  return {
+    app,
+    db,
+    close: async () => {
+      await app.close();
+      await db.close();
+    },
+  };
+}
+
+let counter = 0;
+export const unique = (prefix: string) => `${prefix}${Date.now().toString(36)}${counter++}`;
+
+export async function registerTeacher(ctx: TestCtx, slug = unique('tutor')) {
+  const email = `${slug}@example.com`;
+  const res = await ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/institutes',
+    payload: {
+      name: `${slug} Classes`,
+      slug,
+      subject: 'Maths',
+      contactPhone: '9876543210',
+      fullName: 'Test Teacher',
+      email,
+      password: PASSWORD,
+      acceptTerms: true,
+    },
+  });
+  return { res, slug, email, instituteId: res.json().institute?.id as string };
+}
+
+export async function createPlatformAdmin(ctx: TestCtx) {
+  const email = `${unique('root')}@example.com`;
+  await ctx.db.platform.query(
+    'INSERT INTO platform_admin (email, password_hash, name) VALUES ($1, $2, $3)',
+    [email, await hashPassword(PASSWORD), 'Root'],
+  );
+  const res = await ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/platform/auth/login',
+    payload: { email, password: PASSWORD },
+  });
+  return { token: res.json().accessToken as string };
+}
+
+export const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+
+export async function platformAction(
+  ctx: TestCtx,
+  token: string,
+  instituteId: string,
+  action: 'approve' | 'reject' | 'suspend' | 'reactivate',
+) {
+  return ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/platform/institutes/${instituteId}/${action}`,
+    headers: bearer(token),
+  });
+}
+
+export async function login(ctx: TestCtx, slug: string, email: string, password = PASSWORD) {
+  return ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/login',
+    payload: { slug, email, password },
+  });
+}
+
+export async function studentSignup(
+  ctx: TestCtx,
+  slug: string,
+  email = `${unique('stu')}@example.com`,
+) {
+  const res = await ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-signup',
+    payload: { slug, fullName: 'Test Student', email, password: PASSWORD, phone: '9000000000' },
+  });
+  return { res, email };
+}
+
+export interface ApprovedTeacher {
+  slug: string;
+  email: string;
+  instituteId: string;
+  token: string;
+}
+
+/** Registers a teacher, has the super-admin approve them, and signs them in. */
+export async function approvedTeacher(ctx: TestCtx, adminToken: string): Promise<ApprovedTeacher> {
+  const t = await registerTeacher(ctx);
+  await platformAction(ctx, adminToken, t.instituteId, 'approve');
+  const token = (await login(ctx, t.slug, t.email)).json().accessToken as string;
+  return { slug: t.slug, email: t.email, instituteId: t.instituteId, token };
+}
+
+export async function newStudent(ctx: TestCtx, slug: string) {
+  const { res, email } = await studentSignup(ctx, slug);
+  return { id: res.json().user.id as string, token: res.json().accessToken as string, email };
+}
+
+/** Today's date in the workspace timezone (Asia/Kolkata by default), as YYYY-MM-DD. */
+export const todayIst = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
+export const addDays = (isoDate: string, days: number) => {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+export const weekdayOf = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`).getUTCDay();
+
+export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+  weekday,
+  startTime: '17:00',
+  durationMin: 60,
+}));
+
+export async function createBatch(
+  ctx: TestCtx,
+  token: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/batches',
+    headers: bearer(token),
+    payload: {
+      name: 'Class 10 Maths',
+      startDate: todayIst(),
+      monthlyFee: 150000,
+      schedule: ALL_DAYS,
+      ...overrides,
+    },
+  });
+}

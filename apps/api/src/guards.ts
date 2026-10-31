@@ -1,0 +1,82 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { withTenant } from './db/pool.js';
+import { forbidden, unauthorized } from './errors.js';
+import type { Role, TenantContext } from './types.js';
+
+/** Verifies the access token. Sets request.user = { sub, role, inst }. */
+export async function authenticate(request: FastifyRequest): Promise<void> {
+  try {
+    await request.jwtVerify();
+  } catch {
+    throw unauthorized();
+  }
+}
+
+export function requireRole(...roles: Role[]) {
+  return async (request: FastifyRequest): Promise<void> => {
+    await authenticate(request);
+    if (!roles.includes(request.user.role)) throw forbidden();
+  };
+}
+
+/**
+ * For tenant routes: loads the caller's institute using the tenant id from the verified token
+ * (never from the request), makes a suspended or closed workspace read-only, and rejects a token
+ * whose user has since been deactivated (an access token otherwise lives for up to 15 minutes).
+ */
+export async function tenantGuard(request: FastifyRequest, _reply: FastifyReply): Promise<void> {
+  await authenticate(request);
+  const { inst, role, sub } = request.user;
+  if (role === 'platform' || !inst) throw forbidden();
+
+  const row = await withTenant(request.server.db.app, inst, async (c) => {
+    const { rows } = await c.query<{
+      id: string;
+      slug: string;
+      approval_status: TenantContext['approvalStatus'];
+      status: TenantContext['status'];
+      closed_at: Date | null;
+      user_status: string;
+      user_role: string;
+    }>(
+      `SELECT i.id, i.slug, i.approval_status, i.status, i.closed_at,
+              u.status AS user_status, u.role AS user_role
+         FROM institute i
+         JOIN app_user u ON u.institute_id = i.id AND u.id = $2
+        WHERE i.id = $1`,
+      [inst, sub],
+    );
+    return rows[0];
+  });
+  // The role in the token must still be the user's role, and the user must still be active.
+  if (!row || row.user_status !== 'active' || row.user_role !== role) throw unauthorized();
+
+  request.tenant = {
+    id: row.id,
+    slug: row.slug,
+    approvalStatus: row.approval_status,
+    status: row.status,
+    closed: row.closed_at !== null,
+  };
+
+  const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
+  if (isWrite && (row.status === 'suspended' || row.closed_at !== null)) {
+    throw forbidden('INSTITUTE_READ_ONLY', 'This workspace is read-only');
+  }
+}
+
+export async function teacherOnly(request: FastifyRequest): Promise<void> {
+  if (request.user.role !== 'teacher') throw forbidden();
+}
+
+/** Mutating teacher routes also need an approved workspace. */
+export async function approvedOnly(request: FastifyRequest): Promise<void> {
+  requireApproved(request);
+}
+
+/** Features that need an approved workspace (e.g. enrolling students) call this. */
+export function requireApproved(request: FastifyRequest): void {
+  if (request.tenant?.approvalStatus !== 'approved') {
+    throw forbidden('INSTITUTE_NOT_APPROVED', 'This workspace is awaiting approval');
+  }
+}
