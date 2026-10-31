@@ -663,6 +663,52 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  // One tap for everyone who is late: a reminder per overdue invoice, except those already reminded
+  // by hand today (the same one-a-day limit as the single reminder).
+  app.post('/invoices/remind-overdue', { preHandler: teacherWrite }, async (request) => {
+    const tenantId = request.tenant!.id;
+    return withTenant(app.db.app, tenantId, async (c) => {
+      const { rows } = await c.query<InvoiceRow>(
+        `${INVOICE_SELECT}
+          WHERE inv.status IN ('due', 'partially_paid')
+            AND inv.due_date < (now() AT TIME ZONE i.timezone)::date`,
+      );
+      let sent = 0;
+      let skipped = 0;
+      for (const inv of rows) {
+        const recent = await c.query(
+          `SELECT 1 FROM notification
+            WHERE type = 'fee.reminder' AND payload ->> 'invoiceId' = $1 AND payload ->> 'when' = 'manual'
+              AND created_at > now() - interval '1 day'`,
+          [inv.id],
+        );
+        if (recent.rowCount) {
+          skipped += 1;
+          continue;
+        }
+        await notify(c, {
+          instituteId: tenantId,
+          userIds: [inv.student_id],
+          type: 'fee.reminder',
+          title: 'Fee reminder',
+          body: `${invoiceTitle(inv)} (${formatRupees(inv.amount_due - inv.paid)} left) is waiting for payment.`,
+          link: '/fees',
+          extra: { invoiceId: inv.id, when: 'manual' },
+        });
+        sent += 1;
+      }
+      await audit(c, {
+        instituteId: tenantId,
+        actorId: request.user.sub,
+        entity: 'invoice',
+        entityId: null,
+        action: 'invoice.remind_overdue',
+        after: { sent, skipped },
+      });
+      return { sent, skipped };
+    });
+  });
+
   // Voiding is only possible before any money was recorded; pending requests on it are closed.
   app.post('/invoices/:id/void', { preHandler: teacherWrite }, async (request) => {
     const { id } = idParams.parse(request.params);

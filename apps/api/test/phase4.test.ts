@@ -242,6 +242,33 @@ describe('fee reminders', () => {
   });
 });
 
+describe('remind all overdue', () => {
+  it('reminds every late student once a day, skips the rest, and is teacher-only', async () => {
+    const t = await approvedTeacher(ctx, adminToken);
+    const late = await enrolled(t);
+    const onTime = await enrolled(t);
+    const lateInv = (await call('GET', '/me/invoices', late.student.token)).json().invoices[0];
+    await ctx.db.platform.query(
+      "UPDATE invoice SET due_date = (now() AT TIME ZONE 'Asia/Kolkata')::date - 3 WHERE id = $1",
+      [lateInv.id],
+    );
+    expect((await call('POST', '/invoices/remind-overdue', late.student.token)).statusCode).toBe(403);
+
+    const first = await call('POST', '/invoices/remind-overdue', t.token);
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toEqual({ sent: 1, skipped: 0 });
+    const notes = (await call('GET', '/notifications', late.student.token)).json().notifications;
+    expect(notes.filter((n: { type: string }) => n.type === 'fee.reminder')).toHaveLength(1);
+    const quiet = (await call('GET', '/notifications', onTime.student.token)).json().notifications;
+    expect(quiet.filter((n: { type: string }) => n.type === 'fee.reminder')).toHaveLength(0);
+
+    expect((await call('POST', '/invoices/remind-overdue', t.token)).json()).toEqual({
+      sent: 0,
+      skipped: 1,
+    });
+  });
+});
+
 describe('notices', () => {
   it('reaches only the students in the chosen batch, or everyone when sent workspace-wide', async () => {
     const t = await approvedTeacher(ctx, adminToken);

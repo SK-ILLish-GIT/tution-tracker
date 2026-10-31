@@ -1,0 +1,133 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { describeError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { formatMoney } from '@/lib/format';
+import { ApproveTab, type Claim } from './ApproveTab';
+import { InvoicesTab } from './InvoicesTab';
+import { ReportsTab } from './ReportsTab';
+
+interface Summary {
+  outstanding: number;
+  overdue: number;
+  studentsOwing: number;
+  pendingClaims: number;
+  collectedThisMonth: number;
+}
+
+// Money in one place: what's owed, what's waiting for you, every invoice, and the totals.
+export function FeesScreen() {
+  const { request, institute } = useAuth();
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [claims, setClaims] = useState<Claim[] | null>(null);
+  const [version, setVersion] = useState(0);
+  const [tab, setTab] = useState('invoices');
+  const [chosen, setChosen] = useState(false);
+  const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
+
+  const load = useCallback(async () => {
+    try {
+      const [s, c] = await Promise.all([
+        request<Summary>('/reports/fees/summary'),
+        request<{ claims: Claim[] }>('/claims?status=pending'),
+      ]);
+      setSummary(s);
+      setClaims(c.claims);
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  }, [request]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Land on Approve when something is waiting, unless the teacher already chose a tab.
+  useEffect(() => {
+    if (!chosen && claims && claims.length > 0) setTab('approve');
+  }, [claims, chosen]);
+
+  const changed = () => {
+    setVersion((v) => v + 1);
+    void load();
+  };
+  const paidShare = summary
+    ? Math.min(
+        100,
+        Math.round(
+          (summary.collectedThisMonth /
+            Math.max(1, summary.collectedThisMonth + summary.outstanding)) *
+            100,
+        ),
+      )
+    : 0;
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold">Fees</h1>
+
+      {summary === null ? (
+        <div className="grid grid-cols-2 gap-3">
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Card className="p-4">
+            <div className="text-xs text-muted-foreground">To collect</div>
+            <div className="text-xl font-semibold">{formatMoney(summary.outstanding)}</div>
+            <div
+              className={
+                summary.overdue > 0 ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
+              }
+            >
+              {summary.overdue > 0
+                ? `${formatMoney(summary.overdue)} overdue`
+                : `${summary.studentsOwing} students`}
+            </div>
+          </Card>
+          <Card className="p-4">
+            <div className="text-xs text-muted-foreground">Collected this month</div>
+            <div className="text-xl font-semibold">{formatMoney(summary.collectedThisMonth)}</div>
+            <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden>
+              <div className="h-1.5 rounded-full bg-success" style={{ width: `${paidShare}%` }} />
+            </div>
+          </Card>
+        </div>
+      )}
+
+      <Tabs
+        value={tab}
+        onValueChange={(t) => {
+          setChosen(true);
+          setTab(t);
+        }}
+      >
+        <TabsList className="grid h-auto w-full grid-cols-3">
+          <TabsTrigger value="approve">
+            Approve{claims && claims.length > 0 ? ` (${claims.length})` : ''}
+          </TabsTrigger>
+          <TabsTrigger value="invoices">Invoices</TabsTrigger>
+          <TabsTrigger value="reports">Reports</TabsTrigger>
+        </TabsList>
+        <TabsContent value="approve">
+          {claims === null ? (
+            <Skeleton className="h-40 w-full rounded-xl" />
+          ) : (
+            <ApproveTab claims={claims} canWrite={canWrite} onChanged={changed} />
+          )}
+        </TabsContent>
+        <TabsContent value="invoices">
+          <InvoicesTab canWrite={canWrite} refreshKey={version} onChanged={changed} />
+        </TabsContent>
+        <TabsContent value="reports">
+          <ReportsTab refreshKey={version} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
