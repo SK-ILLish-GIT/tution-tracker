@@ -133,7 +133,51 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
           ORDER BY s.starts_at DESC LIMIT 100`,
         [request.user.sub],
       );
+      // Classes in a row attended, counted back from the most recent one (any batch).
+      let streak = 0;
+      for (const r of recent.rows) {
+        if (r.status !== 'present') break;
+        streak += 1;
+      }
+      // The teacher's name and the contact number they chose to share with students.
+      const teacher = await c.query<{ full_name: string | null; contact_phone: string | null; warn: number }>(
+        `SELECT u.full_name, i.contact_phone, i.low_attendance_pct AS warn
+           FROM institute i
+           LEFT JOIN app_user u ON u.institute_id = i.id AND u.role = 'teacher'
+          WHERE i.id = $1
+          LIMIT 1`,
+        [request.tenant!.id],
+      );
+      // Six months of classes for the graphs: each marked class with its result, and cancelled ones.
+      const history = await c.query<{ batch_id: string; session_id: string; starts_at: Date; day: string; status: string }>(
+        `SELECT s.batch_id, s.id AS session_id, s.starts_at,
+                to_char(s.starts_at AT TIME ZONE i.timezone, 'YYYY-MM-DD') AS day,
+                CASE WHEN s.status = 'cancelled' THEN 'cancelled' ELSE a.status END AS status
+           FROM session s
+           JOIN institute i ON i.id = s.institute_id
+           JOIN enrollment e ON e.batch_id = s.batch_id AND e.student_id = $1 AND e.status = 'active'
+           LEFT JOIN attendance a ON a.session_id = s.id AND a.enrollment_id = e.id
+                                  AND (a.source <> 'self_checkin' OR a.confirmed)
+          WHERE s.starts_at < now() AND s.starts_at > now() - interval '185 days'
+            AND ((s.status = 'cancelled' AND (s.starts_at AT TIME ZONE i.timezone)::date >= e.joined_on)
+                 OR (s.status = 'held' AND a.id IS NOT NULL))
+          ORDER BY s.starts_at`,
+        [request.user.sub],
+      );
       return {
+        history: history.rows.map((h) => ({
+          batchId: h.batch_id,
+          sessionId: h.session_id,
+          startsAt: h.starts_at,
+          day: h.day,
+          status: h.status as 'present' | 'absent' | 'cancelled',
+        })),
+        streak,
+        warnBelow: teacher.rows[0]?.warn ?? 75,
+        teacher: {
+          name: teacher.rows[0]?.full_name ?? null,
+          phone: teacher.rows[0]?.contact_phone ?? null,
+        },
         batches: totals.rows.map((t) => ({
           batchId: t.batch_id,
           batchName: t.batch_name,

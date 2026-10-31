@@ -1,1 +1,1 @@
-export { StudentFees as default } from './StudentFees';
+export { StudentFees as default } from '@/features/student/fees/StudentFees';

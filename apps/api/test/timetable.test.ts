@@ -188,3 +188,41 @@ describe('undoing an enrollment', () => {
     ).toBe(403);
   });
 });
+
+describe('student attendance summary', () => {
+  it('returns the streak, the warning level and the shared teacher contact', async () => {
+    const stu = await newStudent(ctx, t.slug);
+    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batchId = batches.json().batches[0].id as string;
+    const enr = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/batches/${batchId}/enrollments`,
+      headers: bearer(t.token),
+      payload: { studentId: stu.id },
+    });
+    const enrollmentId = enr.json().enrollment.id as string;
+    // Four past held classes, oldest to newest: absent, present, present, present.
+    const marks = ['absent', 'present', 'present', 'present'];
+    for (let i = 0; i < marks.length; i++) {
+      const s = await ctx.db.platform.query<{ id: string }>(
+        `INSERT INTO session (institute_id, batch_id, starts_at, ends_at, status, is_extra)
+         VALUES ($1, $2, now() - ($3 || ' days')::interval, now() - ($3 || ' days')::interval + interval '1 hour', 'held', true)
+         RETURNING id`,
+        [t.instituteId, batchId, String(10 - i)],
+      );
+      await ctx.db.platform.query(
+        `INSERT INTO attendance (institute_id, session_id, enrollment_id, status, source, confirmed)
+         VALUES ($1, $2, $3, $4, 'teacher', true)`,
+        [t.instituteId, s.rows[0]!.id, enrollmentId, marks[i]],
+      );
+    }
+    await ctx.db.platform.query("UPDATE institute SET contact_phone = '9876500000' WHERE id = $1", [t.instituteId]);
+    const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/me/attendance', headers: bearer(stu.token) });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ streak: 3, warnBelow: 75, teacher: { phone: '9876500000' } });
+    expect(res.json().batches[0]).toMatchObject({ present: 3, absent: 1 });
+    const hist = res.json().history as { status: string; batchId: string }[];
+    expect(hist.map((h) => h.status)).toEqual(['absent', 'present', 'present', 'present']);
+    expect(hist.every((h) => h.batchId === batchId)).toBe(true);
+  });
+});
