@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, withTenant } from '../db/pool.js';
 import { notFound } from '../errors.js';
-import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
+import { approvedOnly, staffOnly, tenantGuard } from '../guards.js';
 import { notifySessionsCancelled } from '../notify.js';
 import { generateSessions } from '../sessions.js';
 
@@ -22,7 +22,7 @@ const present = (h: { id: string; date: string; name: string; batch_id: string |
 
 export async function holidayRoutes(app: FastifyInstance): Promise<void> {
   const read = [tenantGuard];
-  const write = [tenantGuard, teacherOnly, approvedOnly];
+  const write = [tenantGuard, staffOnly, approvedOnly];
 
   app.get('/holidays', { preHandler: read }, async (request) => {
     const q = z.object({ from: date.optional(), to: date.optional() }).parse(request.query);

@@ -32,6 +32,7 @@ interface Notice {
   title: string;
   body: string;
   author: string;
+  authorId: string;
   createdAt: string;
   editedAt: string | null;
   isNew: boolean;
@@ -46,7 +47,8 @@ const selectClass =
 // Notices from the teacher. The teacher posts, edits and deletes; students read.
 export default function NoticesScreen() {
   const { request, user, institute } = useAuth();
-  const isTeacher = user?.role === 'teacher';
+  const isAdmin = user?.role === 'admin';
+  const isTeacher = user?.role === 'teacher' || isAdmin;
   const canWrite =
     isTeacher && institute?.approvalStatus === 'approved' && institute.status === 'active';
   const [notices, setNotices] = useState<Notice[] | null>(null);
@@ -162,7 +164,7 @@ export default function NoticesScreen() {
                         )}
                       </div>
                     </div>
-                    {canWrite && (
+                    {canWrite && (isAdmin || n.authorId === user?.id) && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon" aria-label={`Options for ${n.title}`}>
@@ -230,6 +232,7 @@ export default function NoticesScreen() {
 
       <NoticeSheet
         state={sheet}
+        isAdmin={isAdmin}
         batches={batches}
         onClose={() => setSheet(null)}
         onDone={() => {
@@ -244,18 +247,21 @@ export default function NoticesScreen() {
 // Write a new notice, or fix one already posted (its audience can't change).
 function NoticeSheet({
   state,
+  isAdmin,
   batches,
   onClose,
   onDone,
 }: {
   state: { edit: Notice | null } | null;
+  /** Only the admin can write to everyone; a teacher writes to one of their batches. */
+  isAdmin: boolean;
   batches: { id: string; name: string }[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const { request } = useAuth();
   const edit = state?.edit ?? null;
-  const [audience, setAudience] = useState<'everyone' | 'batch'>('everyone');
+  const [audience, setAudience] = useState<'everyone' | 'batch'>(isAdmin ? 'everyone' : 'batch');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [batchId, setBatchId] = useState('');
@@ -265,9 +271,9 @@ function NoticeSheet({
     if (!state) return;
     setTitle(edit?.title ?? '');
     setBody(edit?.body ?? '');
-    setAudience('everyone');
+    setAudience(isAdmin ? 'everyone' : 'batch');
     setBatchId('');
-  }, [state, edit]);
+  }, [state, edit, isAdmin]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -315,7 +321,7 @@ function NoticeSheet({
                 aria-label="Send to"
                 className="flex overflow-hidden rounded-lg border border-input text-sm"
               >
-                {(['everyone', 'batch'] as const).map((a) => (
+                {(isAdmin ? (['everyone', 'batch'] as const) : (['batch'] as const)).map((a) => (
                   <button
                     key={a}
                     type="button"

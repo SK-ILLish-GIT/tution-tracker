@@ -3,9 +3,9 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
-import { badRequest, conflict, notFound } from '../errors.js';
-import { approvedOnly, teacherOnly } from '../guards.js';
-import { tenantGuard } from '../guards.js';
+import { badRequest, conflict, forbidden, notFound } from '../errors.js';
+import { approvedOnly, ownerScope, staffOnly, tenantGuard } from '../guards.js';
+import { assertBatch, assertEnrollment } from '../scope.js';
 import { applyCredit, createAdmissionInvoice, generateInvoices } from '../fees.js';
 import { notify } from '../notify.js';
 import { studentClashes } from '../sessions.js';
@@ -98,8 +98,12 @@ async function clashWarnings(c: pg.PoolClient, studentId: string, batchId: strin
 }
 
 export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
-  const read = [tenantGuard, teacherOnly];
-  const write = [tenantGuard, teacherOnly, approvedOnly];
+  const read = [tenantGuard, staffOnly];
+  const write = [tenantGuard, staffOnly, approvedOnly];
+
+  // A student's fee terms (custom fee, discount, note) are fee matters: only the side that handles fees.
+  const feeTermsAllowed = (request: { user: { role: string }; tenant: { feesHandledBy: string } | null }) =>
+    request.user.role === request.tenant?.feesHandledBy;
 
   app.get('/batches/:id/enrollments', { preHandler: read }, async (request) => {
     const { id } = idParams.parse(request.params);
@@ -107,8 +111,7 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
       .object({ status: z.enum(['active', 'withdrawn', 'transferred']).optional() })
       .parse(request.query);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
-      const batch = await c.query('SELECT 1 FROM batch WHERE id = $1', [id]);
-      if (!batch.rowCount) throw notFound('Batch not found');
+      await assertBatch(c, request, id);
       const { rows } = await c.query<EnrollmentRow>(
         `${SELECT} WHERE e.batch_id = $1 AND ($2::text IS NULL OR e.status = $2)
           ORDER BY u.full_name`,
@@ -155,8 +158,15 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
     const { id: batchId } = idParams.parse(request.params);
     const body = enrollBody.parse(request.body);
     const tenantId = request.tenant!.id;
+    if (
+      !feeTermsAllowed(request) &&
+      (body.feeOverride != null || body.discountAmount != null || body.feeNote != null)
+    ) {
+      throw forbidden('FEES_NOT_YOURS', 'Fees are handled by the ' + request.tenant!.feesHandledBy);
+    }
     try {
       const result = await withTenant(app.db.app, tenantId, async (c) => {
+        await assertBatch(c, request, batchId);
         const batch = await c.query<{ status: string }>('SELECT status FROM batch WHERE id = $1', [
           batchId,
         ]);
@@ -171,6 +181,17 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
         if (!student.rows[0]) throw notFound('Student not found');
         if (student.rows[0].status !== 'active') {
           throw badRequest('STUDENT_INACTIVE', 'This student is inactive');
+        }
+        // A teacher adds students nobody has put in a batch yet, or their own students to another batch.
+        const owner = ownerScope(request);
+        if (owner) {
+          const ok = await c.query(
+            `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM enrollment WHERE student_id = $1 AND status = 'active')
+                OR EXISTS (SELECT 1 FROM enrollment e JOIN batch b ON b.id = e.batch_id
+                            WHERE e.student_id = $1 AND b.owner_teacher_id = $2)`,
+            [body.studentId, owner],
+          );
+          if (!ok.rowCount) throw notFound('Student not found');
         }
         const { rows } = await c.query<{ id: string }>(
           `INSERT INTO enrollment (institute_id, batch_id, student_id, fee_override,
@@ -228,7 +249,11 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const body = feeTerms.parse(request.body);
     const tenantId = request.tenant!.id;
+    if (!feeTermsAllowed(request)) {
+      throw forbidden('FEES_NOT_YOURS', 'Fees are handled by the ' + request.tenant!.feesHandledBy);
+    }
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertEnrollment(c, request, id);
       const before = await loadEnrollment(c, id, true);
       if (!before) throw notFound('Enrollment not found');
       if (before.status !== 'active') throw badRequest('NOT_ACTIVE', 'This enrollment has ended');
@@ -273,6 +298,7 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertEnrollment(c, request, id);
       const before = await loadEnrollment(c, id, true);
       if (!before) throw notFound('Enrollment not found');
       if (before.status !== 'active') throw badRequest('NOT_ACTIVE', 'This enrollment has ended');
@@ -313,6 +339,7 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
     const body = z.object({ leftOn: date.optional() }).parse(request.body ?? {});
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertEnrollment(c, request, id);
       const before = await loadEnrollment(c, id, true);
       if (!before) throw notFound('Enrollment not found');
       if (before.status !== 'active') throw badRequest('NOT_ACTIVE', 'This enrollment has ended');
@@ -356,6 +383,8 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
     const tenantId = request.tenant!.id;
     try {
       const result = await withTenant(app.db.app, tenantId, async (c) => {
+        await assertEnrollment(c, request, id);
+        await assertBatch(c, request, toBatchId);
         const old = await loadEnrollment(c, id, true);
         if (!old) throw notFound('Enrollment not found');
         if (old.status !== 'active') throw badRequest('NOT_ACTIVE', 'This enrollment has ended');

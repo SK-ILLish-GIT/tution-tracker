@@ -125,7 +125,7 @@ export async function generatePlatformInvoices(
     custom_price: number | null;
   }>(
     `SELECT i.id,
-            (SELECT u.id FROM app_user u WHERE u.institute_id = i.id AND u.role = 'teacher' LIMIT 1) AS teacher_id,
+            (SELECT u.id FROM app_user u WHERE u.institute_id = i.id AND u.role = 'admin' AND u.status = 'active' ORDER BY u.created_at LIMIT 1) AS teacher_id,
             t.today::text AS today,
             date_trunc('month', t.today)::date::text AS this_month,
             (date_trunc('month', i.created_at AT TIME ZONE i.timezone) + interval '1 month')::date::text AS first_billable,
@@ -216,7 +216,7 @@ export async function suspendOverdueWorkspaces(pool: pg.Pool, asOf?: string): Pr
     await pool.query(
       `INSERT INTO notification (institute_id, user_id, type, payload)
        SELECT $1, u.id, 'platform.suspended', $2::jsonb
-         FROM app_user u WHERE u.institute_id = $1 AND u.role = 'teacher'`,
+         FROM app_user u WHERE u.institute_id = $1 AND u.role = 'admin' AND u.status = 'active'`,
       [
         r.id,
         JSON.stringify({

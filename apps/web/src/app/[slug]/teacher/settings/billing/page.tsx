@@ -39,8 +39,8 @@ export default function BillingPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user && user.role !== 'teacher') {
-      router.replace(`/${slug}/student`);
+    if (user && user.role !== 'admin') {
+      router.replace(`/${slug}/teacher`);
       return;
     }
     request<Billing>('/institute/billing')

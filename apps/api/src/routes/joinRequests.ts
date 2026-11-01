@@ -2,14 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { conflict, notFound } from '../errors.js';
-import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
+import { adminOnly, approvedOnly, tenantGuard } from '../guards.js';
 import { createMembership } from '../joining.js';
 import { personById } from '../people.js';
 
 // Students who asked to join this tuition, waiting for the teacher.
 export async function joinRequestRoutes(app: FastifyInstance): Promise<void> {
-  const read = [tenantGuard, teacherOnly];
-  const write = [tenantGuard, teacherOnly, approvedOnly];
+  const read = [tenantGuard, adminOnly];
+  const write = [tenantGuard, adminOnly, approvedOnly];
   const idParams = z.object({ id: z.string().uuid() });
 
   app.get('/join-requests', { preHandler: read }, async (request) => {

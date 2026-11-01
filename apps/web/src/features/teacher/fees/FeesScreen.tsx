@@ -22,13 +22,17 @@ interface Summary {
 
 // Money in one place: what's owed, what's waiting for you, every invoice, and the totals.
 export function FeesScreen() {
-  const { request, institute } = useAuth();
+  const { request, institute, user } = useAuth();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState('invoices');
   const [chosen, setChosen] = useState(false);
-  const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
+  // Only the side the institute gave fee control to (admin or teachers) can change fees.
+  const handler = institute?.feesHandledBy ?? 'admin';
+  const handles = user?.role === handler;
+  const canWrite =
+    handles && institute?.approvalStatus === 'approved' && institute.status === 'active';
 
   const load = useCallback(async () => {
     try {
@@ -69,6 +73,12 @@ export function FeesScreen() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Fees</h1>
+      {!handles && (
+        <p className="text-sm text-muted-foreground">
+          Fees are handled by the {handler === 'admin' ? 'admin' : 'teachers'}. You can look, but not
+          change them.
+        </p>
+      )}
 
       {summary === null ? (
         <div className="grid grid-cols-2 gap-3">
@@ -86,9 +96,9 @@ export function FeesScreen() {
               }
             >
               {summary.overdue <= 0
-                ? `${summary.studentsOwing} students`
+                ? `${summary.studentsOwing} ${summary.studentsOwing === 1 ? 'student' : 'students'}`
                 : summary.overdue >= summary.outstanding
-                  ? `All overdue · ${summary.studentsOwing} students`
+                  ? `All overdue · ${summary.studentsOwing} ${summary.studentsOwing === 1 ? 'student' : 'students'}`
                   : `${formatMoney(summary.overdue)} of it overdue`}
             </div>
           </Card>

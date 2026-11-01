@@ -8,9 +8,30 @@ const COOKIE_PATH = '/api/v1/auth';
 
 export interface SessionUser {
   id: string;
-  role: 'teacher' | 'student';
+  /** The role stored on the account. An admin who also teaches can use either view. */
+  role: 'admin' | 'teacher' | 'student';
   email: string;
   full_name: string;
+  also_teaches?: boolean;
+  view_as?: string | null;
+}
+
+/** The views this account can use: an admin may also teach. */
+export function rolesOf(u: Pick<SessionUser, 'role' | 'also_teaches'>): ('admin' | 'teacher' | 'student')[] {
+  if (u.role === 'admin') return u.also_teaches ? ['admin', 'teacher'] : ['admin'];
+  return [u.role];
+}
+
+/** The role the token carries now: the stored one, or for an admin who also teaches, the last view used. */
+export function activeRole(u: SessionUser): 'admin' | 'teacher' | 'student' {
+  if (u.role === 'admin' && u.also_teaches && u.view_as === 'teacher') return 'teacher';
+  return u.role;
+}
+
+/** Can this stored account act in this role right now? Used to check a token against the database. */
+export function canActAs(u: { role: string; also_teaches: boolean }, role: string): boolean {
+  if (u.role === role) return true;
+  return u.role === 'admin' && u.also_teaches && role === 'teacher';
 }
 
 export interface SessionInstitute {
@@ -19,6 +40,7 @@ export interface SessionInstitute {
   name: string;
   approval_status: string;
   status: string;
+  fees_handled_by?: string;
 }
 
 export function setRefreshCookie(app: FastifyInstance, reply: FastifyReply, value: string): void {
@@ -54,19 +76,26 @@ export async function createRefreshToken(
 }
 
 export function signAccessToken(app: FastifyInstance, user: SessionUser, instituteId: string) {
-  return app.jwt.sign({ sub: user.id, role: user.role, inst: instituteId }, { expiresIn: '15m' });
+  return app.jwt.sign({ sub: user.id, role: activeRole(user), inst: instituteId }, { expiresIn: '15m' });
 }
 
 export function sessionBody(accessToken: string, user: SessionUser, institute: SessionInstitute) {
   return {
     accessToken,
-    user: { id: user.id, role: user.role, email: user.email, fullName: user.full_name },
+    user: {
+      id: user.id,
+      role: activeRole(user),
+      roles: rolesOf(user),
+      email: user.email,
+      fullName: user.full_name,
+    },
     institute: {
       id: institute.id,
       slug: institute.slug,
       name: institute.name,
       approvalStatus: institute.approval_status,
       status: institute.status,
+      feesHandledBy: institute.fees_handled_by,
     },
   };
 }

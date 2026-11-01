@@ -4,6 +4,7 @@ import { BookPlus, UserPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { PickMenu } from '@/components/PickMenu';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,7 +28,8 @@ const selectClass =
 interface Student {
   id: string;
   fullName: string;
-  email: string;
+  email: string | null;
+  phone?: string | null;
 }
 
 // The + on the Batches tab: create a batch, or put an existing student into one.
@@ -42,7 +44,10 @@ export function BatchSheets({
 }) {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const { request } = useAuth();
+  const { request, user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [teachers, setTeachers] = useState<{ value: string; label: string }[]>([]);
+  const [teacherId, setTeacherId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('menu');
   const [rules, setRules] = useState<ScheduleRule[]>([]);
   const [batches, setBatches] = useState<{ id: string; name: string }[]>([]);
@@ -58,7 +63,21 @@ export function BatchSheets({
     request<{ batches: { id: string; name: string }[] }>('/batches?status=active')
       .then((r) => setBatches(r.batches))
       .catch(() => undefined);
-  }, [open, request]);
+    // The admin says who teaches the new batch (themself, if they teach).
+    if (isAdmin) {
+      request<{ teachers: { id: string; fullName: string; role: string; alsoTeaches: boolean; status: string }[] }>(
+        '/teachers',
+      )
+        .then((r) => {
+          const list = r.teachers.filter(
+            (t) => t.status === 'active' && (t.role === 'teacher' || t.alsoTeaches),
+          );
+          setTeachers(list.map((t) => ({ value: t.id, label: t.id === user?.id ? `${t.fullName} (you)` : t.fullName })));
+          setTeacherId((cur) => cur ?? list.find((t) => t.id === user?.id)?.id ?? null);
+        })
+        .catch(() => undefined);
+    }
+  }, [open, request, isAdmin, user?.id]);
 
   useEffect(() => {
     if (mode !== 'student') return;
@@ -77,6 +96,7 @@ export function BatchSheets({
     const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     const monthlyFee = rupeesToPaise(v.monthlyFee);
     if (monthlyFee === undefined) return toast.error('Enter the monthly fee in rupees');
+    if (isAdmin && !teacherId) return toast.error('Choose who teaches this batch');
     setBusy(true);
     try {
       const res = await request<{ batch: { id: string } }>('/batches', {
@@ -88,6 +108,7 @@ export function BatchSheets({
           monthlyFee,
           admissionFee: rupeesToPaise(v.admissionFee),
           schedule: rules,
+          ...(isAdmin ? { teacherId } : {}),
         },
       });
       toast.success('Batch created');
@@ -192,6 +213,18 @@ export function BatchSheets({
                 defaultValue={new Date().toLocaleDateString('en-CA')}
               />
             </div>
+            {isAdmin && (
+              <div className="space-y-1.5">
+                <Label>Teacher</Label>
+                <PickMenu
+                  label="Teacher"
+                  placeholder={teachers.length ? 'Choose a teacher' : 'Invite a teacher first'}
+                  options={teachers}
+                  value={teacherId}
+                  onPick={setTeacherId}
+                />
+              </div>
+            )}
             <ScheduleEditor rules={rules} onChange={setRules} />
             <Button
               type="button"
@@ -239,7 +272,8 @@ export function BatchSheets({
                 </option>
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.fullName} · {s.email}
+                    {s.fullName}
+                    {s.email ? ` · ${s.email}` : s.phone ? ` · ${s.phone}` : ''}
                   </option>
                 ))}
               </select>

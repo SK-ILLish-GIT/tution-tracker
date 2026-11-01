@@ -14,7 +14,9 @@ import { api, ApiError, type ApiErrorBody } from './api';
 export interface SessionUser {
   id: string;
   /** `person` is a student's profile with no tuition open (see /me). */
-  role: 'teacher' | 'student' | 'person';
+  role: 'admin' | 'teacher' | 'student' | 'person';
+  /** The views this account can use. An admin who also teaches has both. */
+  roles?: ('admin' | 'teacher' | 'student')[];
   email: string;
   fullName: string;
 }
@@ -25,6 +27,8 @@ export interface SessionInstitute {
   name: string;
   approvalStatus: 'pending' | 'approved' | 'rejected';
   status: 'active' | 'suspended';
+  /** Who handles fees: the admin or the teachers. */
+  feesHandledBy?: 'admin' | 'teacher';
 }
 
 export interface SessionResponse {
@@ -47,9 +51,16 @@ interface AuthState {
   loading: boolean;
   user: SessionUser | null;
   institute: SessionInstitute | null;
-  signIn(input: { slug?: string; email: string; password: string }): Promise<SessionResponse>;
+  signIn(input: {
+    slug?: string;
+    as?: 'student' | 'institute';
+    email: string;
+    password: string;
+  }): Promise<SessionResponse>;
   /** A student moves to another of their tuitions. */
   switchTuition(slug: string): Promise<SessionResponse>;
+  /** An admin who also teaches moves between the Admin and Teacher views. */
+  switchRole(role: 'admin' | 'teacher'): Promise<SessionResponse>;
   signUpStudent(input: Record<string, string | undefined>): Promise<SessionResponse>;
   signOut(): Promise<void>;
   /** Calls the API as the signed-in user, refreshing the access token once if it has expired. */
@@ -193,6 +204,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [request, update],
   );
 
+  const switchRole = useCallback<AuthState['switchRole']>(
+    async (role) => {
+      const s = await request<SessionResponse>('/auth/role', { body: { role } });
+      update(s);
+      return s;
+    },
+    [request, update],
+  );
+
   const value = useMemo<AuthState>(
     () => ({
       loading,
@@ -200,6 +220,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       institute: session?.institute ?? null,
       signIn,
       switchTuition,
+      switchRole,
       signUpStudent,
       signOut,
       request,
@@ -210,6 +231,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       signIn,
       switchTuition,
+      switchRole,
       signUpStudent,
       signOut,
       request,

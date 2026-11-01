@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTenant } from '../db/pool.js';
-import { forbidden, notFound } from '../errors.js';
-import { teacherOnly, tenantGuard } from '../guards.js';
+import { forbidden } from '../errors.js';
+import { ownerScope, staffOnly, tenantGuard } from '../guards.js';
+import { assertBatch } from '../scope.js';
 
 const percent = (present: number, total: number) =>
   total === 0 ? null : Math.round((present / total) * 1000) / 10;
@@ -11,7 +12,8 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
   // "Today" for the signed-in user: their classes today and, for the teacher, past classes
   // that are still unmarked. For students, checkinOpen says whether they can enter a code now.
   app.get('/sessions/today', { preHandler: [tenantGuard] }, async (request) => {
-    const isTeacher = request.user.role === 'teacher';
+    const isTeacher = request.user.role === 'teacher' || request.user.role === 'admin';
+    const owner = ownerScope(request);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       const today = await c.query<{
         id: string;
@@ -48,11 +50,12 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
            JOIN institute i ON i.id = s.institute_id
           WHERE b.status = 'active'
             AND (s.starts_at AT TIME ZONE i.timezone)::date = (now() AT TIME ZONE i.timezone)::date
+            AND ($3::uuid IS NULL OR b.owner_teacher_id = $3)
             AND ($1::boolean OR EXISTS (
                   SELECT 1 FROM enrollment e
                    WHERE e.batch_id = s.batch_id AND e.student_id = $2 AND e.status = 'active'))
           ORDER BY s.starts_at`,
-        [isTeacher, request.user.sub],
+        [isTeacher, request.user.sub, owner],
       );
 
       const unmarked = isTeacher
@@ -64,7 +67,9 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
                 AND s.ends_at > now() - make_interval(days => i.edit_window_days)
                 AND EXISTS (SELECT 1 FROM enrollment e WHERE e.batch_id = s.batch_id AND e.status = 'active')
                 AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.session_id = s.id)
+                AND ($1::uuid IS NULL OR b.owner_teacher_id = $1)
               ORDER BY s.starts_at DESC LIMIT 20`,
+            [owner],
           )
         : null;
 
@@ -143,7 +148,7 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
       const teacher = await c.query<{ full_name: string | null; contact_phone: string | null; warn: number }>(
         `SELECT u.full_name, i.contact_phone, i.low_attendance_pct AS warn
            FROM institute i
-           LEFT JOIN app_user u ON u.institute_id = i.id AND u.role = 'teacher'
+           LEFT JOIN app_user u ON u.institute_id = i.id AND u.role = 'admin' AND u.status = 'active'
           WHERE i.id = $1
           LIMIT 1`,
         [request.tenant!.id],
@@ -197,7 +202,7 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
   // Teacher: each active student's attendance in a batch, optionally for one month (YYYY-MM).
   app.get(
     '/batches/:id/attendance-summary',
-    { preHandler: [tenantGuard, teacherOnly] },
+    { preHandler: [tenantGuard, staffOnly] },
     async (request) => {
       const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
       const { month } = z
@@ -209,8 +214,7 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
         })
         .parse(request.query);
       return withTenant(app.db.app, request.tenant!.id, async (c) => {
-        const batch = await c.query('SELECT 1 FROM batch WHERE id = $1', [id]);
-        if (!batch.rowCount) throw notFound('Batch not found');
+        await assertBatch(c, request, id);
         const threshold = (
           await c.query<{ low_attendance_pct: number }>(
             'SELECT low_attendance_pct FROM institute WHERE id = $1',

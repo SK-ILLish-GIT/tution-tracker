@@ -5,7 +5,7 @@ import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
-import { basePath, type Role } from '@/lib/paths';
+import { basePath, isStaff } from '@/lib/paths';
 import { cn } from '@/lib/utils';
 import { isActive, NAV } from './nav';
 import { NotificationBell } from './NotificationBell';
@@ -36,12 +36,20 @@ function Banners() {
 }
 
 // Shell for every signed-in screen: sign-in gate, sidebar (computer), bottom bar (phone), header.
-export function AppShell({ role, children }: { role: Role; children: React.ReactNode }) {
+export function AppShell({
+  area,
+  children,
+}: {
+  area: 'staff' | 'student';
+  children: React.ReactNode;
+}) {
   const { slug } = useParams<{ slug: string }>();
   const pathname = usePathname();
   const router = useRouter();
   const { loading, user, institute, switchTuition } = useAuth();
   const tried = useRef<string | null>(null);
+  // Admin and teacher share the staff area; what they see depends on the view they are in.
+  const inArea = area === 'student' ? user?.role === 'student' : isStaff(user?.role);
 
   useEffect(() => {
     if (loading) return;
@@ -60,10 +68,10 @@ export function AppShell({ role, children }: { role: Role; children: React.React
       }
       return;
     }
-    if (user.role !== role) router.replace(basePath(slug, user.role));
-  }, [loading, user, institute, slug, role, router, switchTuition]);
+    if (!inArea) router.replace(basePath(slug, user.role));
+  }, [loading, user, institute, slug, inArea, router, switchTuition]);
 
-  if (loading || !user || !institute || institute.slug !== slug || user.role !== role) {
+  if (loading || !user || user.role === 'person' || !institute || institute.slug !== slug || !inArea) {
     return (
       <main className="mx-auto max-w-5xl p-6">
         <p role="status">Loading…</p>
@@ -71,8 +79,8 @@ export function AppShell({ role, children }: { role: Role; children: React.React
     );
   }
 
-  const base = basePath(slug, role);
-  const items = NAV[role];
+  const base = basePath(slug, user.role);
+  const items = NAV[user.role];
   const tabs = items.filter((i) => i.tab);
 
   return (
@@ -110,16 +118,23 @@ export function AppShell({ role, children }: { role: Role; children: React.React
 
       <div className="min-w-0">
         <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur">
-          {role === 'student' ? (
+          {area === 'student' ? (
             <TuitionSwitcher />
           ) : (
             <div className="min-w-0 md:invisible">
               <div className="font-bold text-primary">{APP_NAME}</div>
-              <div className="truncate text-xs text-muted-foreground">{institute.name}</div>
+              <div className="truncate text-xs text-muted-foreground">
+                {institute.name}
+                {user.roles && user.roles.length > 1 && (
+                  <span className="ml-1 rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground">
+                    {user.role === 'admin' ? 'Admin view' : 'Teacher view'}
+                  </span>
+                )}
+              </div>
             </div>
           )}
           <div className="flex items-center gap-1">
-            {role === 'teacher' && <SearchSheet />}
+            {area === 'staff' && <SearchSheet />}
             <NotificationBell />
             <ProfileMenu />
           </div>

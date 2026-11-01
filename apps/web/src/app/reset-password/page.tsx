@@ -1,10 +1,12 @@
 'use client';
 
+import { CircleCheck, TimerOff } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import { Field, FormError, formToObject } from '@/components/Field';
-import styles from '@/components/ui.module.css';
+import { AuthField } from '@/components/auth/AuthField';
+import { AuthError, AuthShell } from '@/components/auth/AuthShell';
+import { Button } from '@/components/ui/button';
 import { api, ApiError, describeError } from '@/lib/api';
 
 function ResetForm() {
@@ -16,12 +18,13 @@ function ResetForm() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const v = formToObject(e.currentTarget);
-    if (v.password !== v.confirm) return setError('The two passwords do not match.');
+    const f = new FormData(e.currentTarget);
+    const password = String(f.get('password') ?? '');
+    if (password !== String(f.get('confirm') ?? '')) return setError('The two passwords do not match.');
     setBusy(true);
     setError(null);
     try {
-      await api('/auth/reset-password', { body: { token, password: v.password } });
+      await api('/auth/reset-password', { body: { token, password } });
       setDone(true);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'INVALID_TOKEN') setExpired(true);
@@ -33,35 +36,46 @@ function ResetForm() {
 
   if (!token || expired) {
     return (
-      <main className={styles.page}>
-        <h1>This link has expired</h1>
-        <p className={styles.muted}>
-          Reset links work once and last an hour. Ask for a new one and use the latest email.
-        </p>
-        <p>
-          <Link href="/forgot-password">Send a new link</Link>
-        </p>
-      </main>
+      <AuthShell>
+        <div className="text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <TimerOff className="h-6 w-6" aria-hidden />
+          </div>
+          <h1 className="mt-3 text-lg font-semibold">This link has expired</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Reset links work once and last an hour. Ask for a new one and use the latest email.
+          </p>
+          <Button asChild className="mt-4 w-full">
+            <Link href="/forgot-password">Send a new link</Link>
+          </Button>
+        </div>
+      </AuthShell>
     );
   }
 
   if (done) {
     return (
-      <main className={styles.page}>
-        <h1>Password changed</h1>
-        <p role="status">You have been signed out everywhere. Sign in with your new password.</p>
-        <p>
-          <Link href="/login">Go to sign in</Link>
-        </p>
-      </main>
+      <AuthShell>
+        <div className="text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <CircleCheck className="h-6 w-6" aria-hidden />
+          </div>
+          <h1 className="mt-3 text-lg font-semibold">Password changed</h1>
+          <p role="status" className="mt-1 text-sm text-muted-foreground">
+            You have been signed out everywhere. Sign in with your new password.
+          </p>
+          <Button asChild className="mt-4 w-full">
+            <Link href="/login">Go to sign in</Link>
+          </Button>
+        </div>
+      </AuthShell>
     );
   }
 
   return (
-    <main className={styles.page}>
-      <h1>Choose a new password</h1>
-      <form className={styles.form} onSubmit={onSubmit}>
-        <Field
+    <AuthShell title="Choose a new password">
+      <form onSubmit={onSubmit} className="space-y-4">
+        <AuthField
           label="New password"
           name="password"
           type="password"
@@ -70,7 +84,7 @@ function ResetForm() {
           autoComplete="new-password"
           hint="At least 10 characters."
         />
-        <Field
+        <AuthField
           label="Type it again"
           name="confirm"
           type="password"
@@ -78,12 +92,12 @@ function ResetForm() {
           minLength={10}
           autoComplete="new-password"
         />
-        <FormError message={error} />
-        <button className={styles.button} disabled={busy}>
+        <AuthError message={error} />
+        <Button className="w-full" disabled={busy}>
           {busy ? 'Saving…' : 'Change password'}
-        </button>
+        </Button>
       </form>
-    </main>
+    </AuthShell>
   );
 }
 

@@ -4,7 +4,8 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
-import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
+import { approvedOnly, ownerScope, staffOnly, tenantGuard } from '../guards.js';
+import { assertBatch, assertSession } from '../scope.js';
 import { notifySessionsCancelled } from '../notify.js';
 import { AttemptThrottle } from '../throttle.js';
 
@@ -125,8 +126,9 @@ const markBody = z.object({
 });
 
 export async function sessionRoutes(app: FastifyInstance): Promise<void> {
-  const read = [tenantGuard, teacherOnly];
-  const write = [tenantGuard, teacherOnly, approvedOnly];
+  // Admin and teachers; a teacher only reaches classes of their own batches.
+  const read = [tenantGuard, staffOnly];
+  const write = [tenantGuard, staffOnly, approvedOnly];
 
   // Teacher: every class in a date range (workspace timezone), for the timetable. At most 14 days.
   app.get('/sessions/range', { preHandler: read }, async (request) => {
@@ -156,8 +158,9 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
            JOIN institute i ON i.id = s.institute_id
           WHERE (s.starts_at AT TIME ZONE i.timezone)::date BETWEEN $1::date AND $2::date
             AND ($3::uuid IS NULL OR s.batch_id = $3)
+            AND ($4::uuid IS NULL OR b.owner_teacher_id = $4)
           ORDER BY s.starts_at`,
-        [q.from, q.to, q.batchId ?? null],
+        [q.from, q.to, q.batchId ?? null, ownerScope(request)],
       );
       return {
         sessions: rows.map((r) => ({
@@ -182,6 +185,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
   app.get('/sessions/:id', { preHandler: read }, async (request) => {
     const { id } = idParams.parse(request.params);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
+      await assertSession(c, request, id);
       const s = await loadSession(c, id);
       return { session: presentSession(s, true), roster: presentRoster(await loadRoster(c, s)) };
     });
@@ -193,6 +197,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     const { marks } = markBody.parse(request.body);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertSession(c, request, id);
       const s = await loadSession(c, id, true);
       assertMarkable(s);
       const roster = await loadRoster(c, s);
@@ -243,6 +248,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertSession(c, request, id);
       const s = await loadSession(c, id, true);
       assertMarkable(s);
       if (s.list_approved_at) {
@@ -272,6 +278,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertSession(c, request, id);
       await loadSession(c, id, true);
       await c.query(
         'UPDATE session SET checkin_closes_at = now() WHERE id = $1 AND checkin_closes_at IS NULL',
@@ -297,6 +304,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertSession(c, request, id);
       const s = await loadSession(c, id, true);
       assertMarkable(s);
       const confirmed = await c.query(
@@ -341,6 +349,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       .parse(request.body ?? {});
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertSession(c, request, id);
       const s = await loadSession(c, id, true);
       if (s.status === 'cancelled')
         throw conflict('ALREADY_CANCELLED', 'This class is already cancelled');
@@ -379,6 +388,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     const tenantId = request.tenant!.id;
     try {
       const session = await withTenant(app.db.app, tenantId, async (c) => {
+        await assertBatch(c, request, id);
         const b = await c.query<{ status: string }>('SELECT status FROM batch WHERE id = $1', [id]);
         if (!b.rows[0]) throw notFound('Batch not found');
         if (b.rows[0].status !== 'active')

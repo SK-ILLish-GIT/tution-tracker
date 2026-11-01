@@ -414,7 +414,7 @@ describe('read-only after 30 days overdue', () => {
     const blocked = await writeProbe(t);
     expect(blocked.statusCode).toBe(403);
     expect(blocked.json().error.code).toBe('INSTITUTE_READ_ONLY');
-    const page = (await call('GET', '/institute/billing', t.token)).json();
+    const page = (await call('GET', '/institute/billing', t.adminToken)).json();
     expect(page.readOnly).toEqual({ reason: 'overdue' });
     expect(page.invoices[0]).toMatchObject({ status: 'due', overdue: true });
     const types = (await call('GET', '/notifications', t.token))
@@ -428,13 +428,13 @@ describe('read-only after 30 days overdue', () => {
     });
     expect(paid.json().workspaceRestored).toBe(true);
     expect((await writeProbe(t)).statusCode).toBe(200);
-    expect((await call('GET', '/institute/billing', t.token)).json().readOnly).toBeNull();
+    expect((await call('GET', '/institute/billing', t.adminToken)).json().readOnly).toBeNull();
   });
 
   it('keeps a manual suspension after payment, until the super-admin lifts it', async () => {
     const { t, inv } = await overdueBy(40);
     await platformAction(ctx, admin, t.instituteId, 'suspend');
-    expect((await call('GET', '/institute/billing', t.token)).json().readOnly).toEqual({
+    expect((await call('GET', '/institute/billing', t.adminToken)).json().readOnly).toEqual({
       reason: 'manual',
     });
 
@@ -461,7 +461,7 @@ describe('read-only after 30 days overdue', () => {
 describe('the teacher billing page', () => {
   it('shows this month so far, the slab and the invoices, and only for the teacher', async () => {
     const { t } = await teacherWithStudents(3);
-    const before = (await call('GET', '/institute/billing', t.token)).json();
+    const before = (await call('GET', '/institute/billing', t.adminToken)).json();
     expect(before.thisMonth).toMatchObject({
       activeStudents: 3,
       slab: { minStudents: 1, maxStudents: 50 },
@@ -473,7 +473,7 @@ describe('the teacher billing page', () => {
     expect(before.invoices).toEqual([]);
 
     await billFirstMonth(t);
-    const after = (await call('GET', '/institute/billing', t.token)).json();
+    const after = (await call('GET', '/institute/billing', t.adminToken)).json();
     expect(after.invoices).toEqual([
       expect.objectContaining({
         period: monthStart(1),
@@ -487,7 +487,7 @@ describe('the teacher billing page', () => {
     await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, {
       customPriceOverride: 120000,
     });
-    const priced = (await call('GET', '/institute/billing', t.token)).json();
+    const priced = (await call('GET', '/institute/billing', t.adminToken)).json();
     expect(priced.thisMonth).toMatchObject({ customPrice: 120000, estimatedAmount: 120000 });
 
     const student = await newStudent(ctx, t.slug);
@@ -499,7 +499,7 @@ describe('the teacher billing page', () => {
     const b = await teacherWithStudents(1);
     await billFirstMonth(a.t);
     await billFirstMonth(b.t);
-    const mine = (await call('GET', '/institute/billing', a.t.token)).json().invoices;
+    const mine = (await call('GET', '/institute/billing', a.t.adminToken)).json().invoices;
     expect(mine).toHaveLength(1);
     const inv = (await invoicesOf(b.t))[0]!;
     const peek = await ctx.db.app.query('SELECT 1 FROM platform_invoice WHERE id = $1', [inv.id]);

@@ -31,7 +31,7 @@ const call = (method: 'GET' | 'PATCH', token: string, payload?: object) =>
 
 describe('workspace settings', () => {
   it('returns the defaults', async () => {
-    const res = await call('GET', a.token);
+    const res = await call('GET', a.adminToken);
     expect(res.statusCode).toBe(200);
     expect(res.json().settings).toMatchObject({
       invoiceDueDay: 5,
@@ -42,21 +42,21 @@ describe('workspace settings', () => {
   });
 
   it('saves a partial change and keeps the rest', async () => {
-    const res = await call('PATCH', a.token, { invoiceDueDay: 10, seriousAttendancePct: 40 });
+    const res = await call('PATCH', a.adminToken, { invoiceDueDay: 10, seriousAttendancePct: 40 });
     expect(res.statusCode).toBe(200);
-    const again = (await call('GET', a.token)).json().settings;
+    const again = (await call('GET', a.adminToken)).json().settings;
     expect(again).toMatchObject({ invoiceDueDay: 10, seriousAttendancePct: 40, lowAttendancePct: 75 });
   });
 
   it('does not touch another workspace', async () => {
-    const other = (await call('GET', b.token)).json().settings;
+    const other = (await call('GET', b.adminToken)).json().settings;
     expect(other.invoiceDueDay).toBe(5);
   });
 
   it('rejects out-of-range values, unknown fields, and a serious level above the warning level', async () => {
-    expect((await call('PATCH', a.token, { invoiceDueDay: 31 })).statusCode).toBe(400);
-    expect((await call('PATCH', a.token, { slug: 'hijack' })).statusCode).toBe(400);
-    const res = await call('PATCH', a.token, { lowAttendancePct: 30 });
+    expect((await call('PATCH', a.adminToken, { invoiceDueDay: 31 })).statusCode).toBe(400);
+    expect((await call('PATCH', a.adminToken, { slug: 'hijack' })).statusCode).toBe(400);
+    const res = await call('PATCH', a.adminToken, { lowAttendancePct: 30 });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.code).toBe('INVALID_LEVELS');
   });

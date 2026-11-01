@@ -4,10 +4,11 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
-import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
+import { approvedOnly, feeWriterOnly, ownerScope, staffOnly, tenantGuard } from '../guards.js';
+import { assertInvoice } from '../scope.js';
 import { allocatePayment, instituteToday, recomputeInvoice } from '../fees.js';
 import { rupees, sendCsv } from '../csv.js';
-import { formatRupees, notify, teacherIds } from '../notify.js';
+import { adminIds, formatRupees, notify } from '../notify.js';
 
 // Money is in minor units (paise).
 const money = z.number().int().min(1).max(100_000_000);
@@ -146,8 +147,10 @@ async function loadInvoice(c: pg.PoolClient, id: string, lock = false): Promise<
 }
 
 export async function feeRoutes(app: FastifyInstance): Promise<void> {
-  const teacherRead = [tenantGuard, teacherOnly];
-  const teacherWrite = [tenantGuard, teacherOnly, approvedOnly];
+  // Admin and teachers can look; a teacher sees only their own batches. Only the side the institute
+  // gave fee control to (admin or teacher) can change anything.
+  const teacherRead = [tenantGuard, staffOnly];
+  const teacherWrite = [tenantGuard, staffOnly, approvedOnly, feeWriterOnly];
 
   // ───────────── student ─────────────
 
@@ -260,7 +263,19 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
         });
         await notify(c, {
           instituteId: tenantId,
-          userIds: await teacherIds(c),
+          // Whoever handles fees hears about it: the admin, or the teacher of that batch.
+          userIds:
+            request.tenant!.feesHandledBy === 'teacher'
+              ? (
+                  await c.query<{ id: string }>(
+                    `SELECT b.owner_teacher_id AS id FROM invoice v
+                       JOIN enrollment e ON e.id = v.enrollment_id JOIN batch b ON b.id = e.batch_id
+                       JOIN app_user u ON u.id = b.owner_teacher_id AND u.status = 'active'
+                      WHERE v.id = $1`,
+                    [id],
+                  )
+                ).rows.map((r) => r.id)
+              : await adminIds(c),
           type: 'claim.new',
           title: 'Payment waiting for approval',
           body: `${inv.student_name} says they paid ${formatRupees(body.amount)}.`,
@@ -310,7 +325,8 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
   // A receipt for one payment: the teacher sees any, a student only their own.
   app.get('/payments/:id/receipt', { preHandler: [tenantGuard] }, async (request) => {
     const { id } = idParams.parse(request.params);
-    const isTeacher = request.user.role === 'teacher';
+    const isTeacher = request.user.role === 'teacher' || request.user.role === 'admin';
+    const owner = ownerScope(request);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       const { rows } = await c.query<{
         receipt_no: string;
@@ -336,8 +352,9 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
            JOIN app_user u ON u.id = e.student_id
            JOIN batch b ON b.id = e.batch_id
            JOIN institute i ON i.id = p.institute_id
-          WHERE p.id = $1 AND ($2::boolean OR e.student_id = $3)`,
-        [id, isTeacher, request.user.sub],
+          WHERE p.id = $1 AND ($2::boolean OR e.student_id = $3)
+            AND ($4::uuid IS NULL OR b.owner_teacher_id = $4)`,
+        [id, isTeacher, request.user.sub, owner],
       );
       const r = rows[0];
       if (!r) throw notFound('Receipt not found');
@@ -386,8 +403,15 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
                           AND inv.due_date < (now() AT TIME ZONE i.timezone)::date) OR inv.status = $1)
                        AND ($2::uuid IS NULL OR b.id = $2)
                        AND ($3::uuid IS NULL OR u.id = $3)
-                       AND ($4::text IS NULL OR to_char(inv.period, 'YYYY-MM') = $4)`;
-      const params = [q.status ?? null, q.batchId ?? null, q.studentId ?? null, q.month ?? null];
+                       AND ($4::text IS NULL OR to_char(inv.period, 'YYYY-MM') = $4)
+                       AND ($5::uuid IS NULL OR b.owner_teacher_id = $5)`;
+      const params = [
+        q.status ?? null,
+        q.batchId ?? null,
+        q.studentId ?? null,
+        q.month ?? null,
+        ownerScope(request),
+      ];
       const total = await c.query<{ n: number }>(
         `SELECT count(*) AS n FROM invoice inv JOIN enrollment e ON e.id = inv.enrollment_id
            JOIN app_user u ON u.id = e.student_id JOIN batch b ON b.id = e.batch_id
@@ -398,7 +422,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       const csv = q.format === 'csv';
       const { rows } = await c.query<InvoiceRow>(
         `${INVOICE_SELECT} ${where}
-          ORDER BY inv.due_date DESC, u.full_name LIMIT $5 OFFSET $6`,
+          ORDER BY inv.due_date DESC, u.full_name LIMIT $6 OFFSET $7`,
         [...params, csv ? 5000 : q.pageSize, csv ? 0 : (q.page - 1) * q.pageSize],
       );
       return {
@@ -430,6 +454,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
   app.get('/invoices/:id', { preHandler: teacherRead }, async (request) => {
     const { id } = idParams.parse(request.params);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
+      await assertInvoice(c, request, id);
       const inv = await loadInvoice(c, id);
       const claims = await c.query<ClaimRow>(
         'SELECT * FROM payment_claim WHERE invoice_id = $1 ORDER BY created_at DESC',
@@ -465,9 +490,9 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
            JOIN enrollment e ON e.id = inv.enrollment_id
            JOIN app_user u ON u.id = pc.student_id
            JOIN batch b ON b.id = e.batch_id
-          WHERE pc.status = $1
+          WHERE pc.status = $1 AND ($2::uuid IS NULL OR b.owner_teacher_id = $2)
           ORDER BY pc.created_at ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 200`,
-        [status],
+        [status, ownerScope(request)],
       );
       return {
         claims: rows.map((r) => ({
@@ -494,6 +519,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     return withTenant(app.db.app, tenantId, async (c) => {
       const claim = await lockClaim(c, id);
       if (!claim) throw notFound('Payment request not found');
+      await assertInvoice(c, request, claim.invoice_id);
       if (claim.status !== 'pending')
         throw conflict('ALREADY_DECIDED', 'This request was already handled');
       const accepted = amount ?? claim.claimed_amount;
@@ -552,6 +578,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     return withTenant(app.db.app, tenantId, async (c) => {
       const claim = await lockClaim(c, id);
       if (!claim) throw notFound('Payment request not found');
+      await assertInvoice(c, request, claim.invoice_id);
       if (claim.status !== 'pending')
         throw conflict('ALREADY_DECIDED', 'This request was already handled');
       await c.query(
@@ -594,6 +621,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       .parse(request.body);
     const tenantId = request.tenant!.id;
     const result = await withTenant(app.db.app, tenantId, async (c) => {
+      await assertInvoice(c, request, id);
       const inv = await loadInvoice(c, id, true);
       if (inv.status === 'paid' || inv.status === 'void') {
         throw conflict('INVOICE_CLOSED', 'This invoice does not need a payment');
@@ -630,6 +658,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertInvoice(c, request, id);
       const inv = await loadInvoice(c, id, true);
       if (inv.status === 'paid' || inv.status === 'void') {
         throw conflict('INVOICE_CLOSED', 'This invoice does not need a payment');
@@ -671,7 +700,9 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       const { rows } = await c.query<InvoiceRow>(
         `${INVOICE_SELECT}
           WHERE inv.status IN ('due', 'partially_paid')
-            AND inv.due_date < (now() AT TIME ZONE i.timezone)::date`,
+            AND inv.due_date < (now() AT TIME ZONE i.timezone)::date
+            AND ($1::uuid IS NULL OR b.owner_teacher_id = $1)`,
+        [ownerScope(request)],
       );
       let sent = 0;
       let skipped = 0;
@@ -717,6 +748,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       .parse(request.body);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertInvoice(c, request, id);
       const inv = await loadInvoice(c, id, true);
       if (inv.status === 'void') throw conflict('ALREADY_VOID', 'This invoice is already void');
       if (inv.paid > 0)

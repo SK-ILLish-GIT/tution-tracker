@@ -58,6 +58,7 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     }>(
       `SELECT i.id, i.name, i.slug, i.subject, i.approval_status AS "approvalStatus",
               i.status, i.suspended_reason AS "suspendedReason", i.created_at AS "createdAt",
+              i.fees_handled_by AS "feesHandledBy",
               (SELECT count(*)::int FROM app_user u WHERE u.institute_id = i.id AND u.role = 'student') AS students,
               (SELECT count(*)::int FROM batch b WHERE b.institute_id = i.id) AS batches,
               (SELECT count(DISTINCT e.student_id)::int FROM enrollment e
@@ -83,12 +84,40 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
+  // Who handles fees in this workspace: its admin or its teachers. Chosen when the workspace is set up.
+  app.post(
+    '/platform/institutes/:id/fees-handler',
+    { preHandler: requireRole('platform') },
+    async (request) => {
+      const { id } = idParams.parse(request.params);
+      const { handledBy } = z.object({ handledBy: z.enum(['admin', 'teacher']) }).parse(request.body);
+      const { rows } = await app.db.platform.query(
+        'UPDATE institute SET fees_handled_by = $2 WHERE id = $1 RETURNING id, fees_handled_by AS "feesHandledBy"',
+        [id, handledBy],
+      );
+      if (!rows[0]) throw notFound('Workspace not found');
+      await app.db.platform.query(
+        `INSERT INTO audit_log (institute_id, actor_id, entity, entity_id, action, after)
+         VALUES ($1, NULL, 'institute', $1, 'platform.fees_handler', $2)`,
+        [id, JSON.stringify({ by: request.user.sub, handledBy })],
+      );
+      return { institute: rows[0] };
+    },
+  );
+
   for (const [action, { set, changed }] of Object.entries(ACTIONS)) {
     app.post(
       `/platform/institutes/:id/${action}`,
       { preHandler: requireRole('platform') },
       async (request) => {
         const { id } = idParams.parse(request.params);
+        // Approving can also say who handles fees (admin by default).
+        const { feesHandledBy } = z
+          .object({ feesHandledBy: z.enum(['admin', 'teacher']).optional() })
+          .parse(request.body ?? {});
+        if (action === 'approve' && feesHandledBy) {
+          await app.db.platform.query('UPDATE institute SET fees_handled_by = $2 WHERE id = $1', [id, feesHandledBy]);
+        }
         const { rows } = await app.db.platform.query(
           `UPDATE institute SET ${set} WHERE id = $1
            RETURNING id, slug, approval_status AS "approvalStatus", status,

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Field, FormError, formToObject } from '@/components/Field';
+import { PickMenu } from '@/components/PickMenu';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -48,6 +49,7 @@ interface Batch {
   admissionFee: number | null;
   status: 'active' | 'archived';
   activeStudents: number;
+  teacher?: { id: string; name: string | null };
   schedule: ScheduleRule[];
 }
 
@@ -71,6 +73,9 @@ export default function BatchDetail() {
   const [search, setSearch] = useState('');
   const [manage, setManage] = useState<Enrollment | null>(null);
   const [adding, setAdding] = useState(false);
+  // The admin can hand the batch to another teacher.
+  const [teachers, setTeachers] = useState<{ value: string; label: string }[]>([]);
+  const [teacherId, setTeacherId] = useState<string | null>(null);
   const params = useSearchParams();
   const [tab, setTab] = useState(
     ['students', 'classes', 'details'].includes(params.get('tab') ?? '')
@@ -97,9 +102,25 @@ export default function BatchDetail() {
   }, [request, id]);
 
   useEffect(() => {
-    if (user && user.role !== 'teacher') router.replace(`/${slug}/teacher`);
+    if (user && user.role !== 'teacher' && user.role !== 'admin') router.replace(`/${slug}/teacher`);
     else void load();
   }, [load, user, router, slug]);
+
+  useEffect(() => {
+    if (!editing || user?.role !== 'admin') return;
+    request<{ teachers: { id: string; fullName: string; role: string; alsoTeaches: boolean; status: string }[] }>(
+      '/teachers',
+    )
+      .then((r) =>
+        setTeachers(
+          r.teachers
+            .filter((t) => t.status === 'active' && (t.role === 'teacher' || t.alsoTeaches))
+            .map((t) => ({ value: t.id, label: t.fullName })),
+        ),
+      )
+      .catch(() => undefined);
+    setTeacherId(batch?.teacher?.id ?? null);
+  }, [editing, user?.role, request, batch?.teacher?.id]);
 
   async function run(action: () => Promise<void>, success?: string) {
     setError(null);
@@ -129,6 +150,9 @@ export default function BatchDetail() {
           endDate: v.endDate ?? null,
           monthlyFee,
           admissionFee: rupeesToPaise(v.admissionFee) ?? null,
+          ...(user?.role === 'admin' && teacherId && teacherId !== batch?.teacher?.id
+            ? { teacherId }
+            : {}),
         },
       });
       setEditing(false);
@@ -446,6 +470,18 @@ export default function BatchDetail() {
           </SheetHeader>
           <form className={styles.form} onSubmit={saveDetails}>
             <Field label="Batch name" name="name" required defaultValue={batch.name} />
+            {user?.role === 'admin' && (
+              <div>
+                <div className="mb-1 text-sm font-medium">Teacher</div>
+                <PickMenu
+                  label="Teacher"
+                  placeholder="Choose a teacher"
+                  options={teachers}
+                  value={teacherId}
+                  onPick={setTeacherId}
+                />
+              </div>
+            )}
             <Field label="Subject" name="subject" defaultValue={batch.subject ?? ''} />
             <Field label="Location" name="location" defaultValue={batch.location ?? ''} />
             <Field

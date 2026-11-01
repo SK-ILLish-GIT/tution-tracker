@@ -227,7 +227,7 @@ describe('deactivated and closed accounts', () => {
   it('stops a deactivated student at once, even while their access token is still valid', async () => {
     const s = await newStudent(ctx, teacher.slug);
     expect((await call('GET', '/me', s.token)).statusCode).toBe(200);
-    await call('PATCH', `/students/${s.id}/status`, teacher.token, { status: 'inactive' });
+    await call('PATCH', `/students/${s.id}/status`, teacher.adminToken, { status: 'inactive' });
     expect((await call('GET', '/me', s.token)).statusCode).toBe(401);
     expect((await call('GET', '/me/invoices', s.token)).statusCode).toBe(401);
   });
@@ -366,7 +366,7 @@ describe('password reset', () => {
     expect(stored).toContain(createHash('sha256').update(raw).digest('hex'));
     expect(stored).not.toContain(raw);
 
-    await call('PATCH', `/students/${s.res.json().user.id}/status`, t.token, {
+    await call('PATCH', `/students/${s.res.json().user.id}/status`, t.adminToken, {
       status: 'inactive',
     });
     expect((await resetPassword(token, 'valid-passphrase-123')).statusCode).toBe(400);

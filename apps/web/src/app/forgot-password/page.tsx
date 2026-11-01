@@ -1,14 +1,14 @@
 'use client';
 
+import { MailCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
-import { Field, FormError, formToObject } from '@/components/Field';
-import styles from '@/components/ui.module.css';
+import { useState } from 'react';
+import { AuthField } from '@/components/auth/AuthField';
+import { AuthError, AuthShell } from '@/components/auth/AuthShell';
+import { Button } from '@/components/ui/button';
 import { api, describeError } from '@/lib/api';
 
-function ForgotForm() {
-  const params = useSearchParams();
+export default function ForgotPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
@@ -17,11 +17,9 @@ function ForgotForm() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const v = formToObject(e.currentTarget);
+    const email = String(new FormData(e.currentTarget).get('email') ?? '');
     try {
-      const res = await api<{ message: string }>('/auth/forgot-password', {
-        body: { slug: (v.slug ?? '').toLowerCase(), email: v.email },
-      });
+      const res = await api<{ message: string }>('/auth/forgot-password', { body: { email } });
       setSent(res.message);
     } catch (err) {
       setError(describeError(err));
@@ -30,51 +28,45 @@ function ForgotForm() {
     }
   }
 
+  const back = (
+    <Link href="/login" className="font-medium text-primary">
+      Back to sign in
+    </Link>
+  );
+
   if (sent) {
     return (
-      <main className={styles.page}>
-        <h1>Check your email</h1>
-        <p role="status">{sent}</p>
-        <p className={styles.muted}>
-          The link works once and expires after an hour. If nothing arrives, check your spam folder.
-        </p>
-        <p>
-          <Link href="/login">Back to sign in</Link>
-        </p>
-      </main>
+      <AuthShell footer={back}>
+        <div className="text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <MailCheck className="h-6 w-6" aria-hidden />
+          </div>
+          <h1 className="mt-3 text-lg font-semibold">Check your email</h1>
+          <p role="status" className="mt-1 text-sm">
+            {sent}
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            The link works once and expires after an hour. If nothing arrives, check your spam
+            folder.
+          </p>
+        </div>
+      </AuthShell>
     );
   }
 
   return (
-    <main className={styles.page}>
-      <h1>Reset your password</h1>
-      <p className={styles.muted}>We will email you a link to choose a new one.</p>
-      <form className={styles.form} onSubmit={onSubmit}>
-        <Field
-          label="Workspace"
-          name="slug"
-          required
-          autoComplete="organization"
-          defaultValue={params.get('workspace') ?? ''}
-          hint="Your teacher's workspace name, e.g. sharma-maths"
-        />
-        <Field label="Email" name="email" type="email" required autoComplete="username" />
-        <FormError message={error} />
-        <button className={styles.button} disabled={busy}>
+    <AuthShell
+      title="Reset your password"
+      subtitle="Enter your email and we’ll send a link to choose a new one."
+      footer={back}
+    >
+      <form onSubmit={onSubmit} className="space-y-4">
+        <AuthField label="Email" name="email" type="email" required autoComplete="username" placeholder="you@example.com" />
+        <AuthError message={error} />
+        <Button className="w-full" disabled={busy}>
           {busy ? 'Sending…' : 'Send reset link'}
-        </button>
+        </Button>
       </form>
-      <p className={styles.muted}>
-        <Link href="/login">Back to sign in</Link>
-      </p>
-    </main>
-  );
-}
-
-export default function ForgotPasswordPage() {
-  return (
-    <Suspense>
-      <ForgotForm />
-    </Suspense>
+    </AuthShell>
   );
 }

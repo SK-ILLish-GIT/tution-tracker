@@ -41,9 +41,18 @@ import {
 const loginBody = z.object({
   // Optional: a student in several tuitions signs in with just email and password.
   slug: z.string().min(1).max(60).optional(),
+  // Which door the person chose on the sign-in page: students and institute staff are kept apart.
+  as: z.enum(['student', 'institute']).optional(),
   email: z.string().email(),
   password: z.string().min(1).max(128),
 });
+
+const wrongDoor = (as: 'student' | 'institute') =>
+  unauthorized(
+    as === 'institute'
+      ? 'This is a student account. Choose Student to sign in.'
+      : 'This is an institute account. Choose Institute to sign in.',
+  );
 
 const studentSignupBody = z.object({
   slug: z.string().min(1),
@@ -57,7 +66,7 @@ const studentSignupBody = z.object({
 
 async function findInstitute(app: FastifyInstance, slug: string) {
   const { rows } = await app.db.app.query<SessionInstitute & { closed_at: Date | null }>(
-    'SELECT id, slug, name, approval_status, status, closed_at FROM institute WHERE slug = $1',
+    'SELECT id, slug, name, approval_status, status, fees_handled_by, closed_at FROM institute WHERE slug = $1',
     [slug],
   );
   return rows[0];
@@ -89,18 +98,24 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         );
       }
       const rows = await rowsByEmail(app.db.platform, body.email);
-      const matches = rows.length ? await whichMatch(rows, body.password) : [];
+      const all = rows.length ? await whichMatch(rows, body.password) : [];
       if (rows.length === 0) await verifyAgainstDummy(body.password);
-      // A teacher account wins; otherwise the student's tuitions are linked and the first one opens.
-      const pick = matches.find((m) => m.role === 'teacher') ?? matches[0];
+      // The chosen door decides which accounts count. A right password at the wrong door says so.
+      const matches = all.filter(
+        (m) => !body.as || (body.as === 'institute') === (m.role !== 'student'),
+      );
+      // A staff account wins; otherwise the student's tuitions are linked and the first one opens.
+      const pick = matches.find((m) => m.role !== 'student') ?? matches[0];
+      if (!pick && body.as === 'institute' && all.length > 0) throw wrongDoor('institute');
       if (!pick) {
-        // No tuition account: maybe a profile that has not joined one yet.
-        for (const person of await personsByEmail(app.db.platform, body.email)) {
+        // No tuition account: maybe a profile that has not joined one yet (students only).
+        for (const person of body.as === 'institute' ? [] : await personsByEmail(app.db.platform, body.email)) {
           if (await verifyPassword(person.password_hash, body.password)) {
             signInThrottle.clear(throttleKey);
             return personSession(reply, person);
           }
         }
+        if (body.as === 'student' && all.length > 0) throw wrongDoor('student');
         throw generic;
       }
       const students = matches.filter((m) => m.role === 'student');
@@ -109,13 +124,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         createRefreshToken(c, pick.institute_id, pick.id),
       );
       setRefreshCookie(app, reply, cookie);
-      const user = { id: pick.id, role: pick.role, email: pick.email, full_name: pick.full_name };
+      const user = {
+        id: pick.id,
+        role: pick.role,
+        email: pick.email,
+        full_name: pick.full_name,
+        also_teaches: pick.also_teaches,
+        view_as: pick.view_as,
+      };
       const institute = {
         id: pick.institute_id,
         slug: pick.slug,
         name: pick.institute_name,
         approval_status: pick.approval_status,
         status: pick.institute_status,
+        fees_handled_by: pick.fees_handled_by,
       };
       return {
         ...sessionBody(signAccessToken(app, user, pick.institute_id), user, institute),
@@ -144,7 +167,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const result = await withTenant(app.db.app, institute.id, async (client) => {
       const { rows } = await client.query<SessionUser & { password_hash: string; status: string }>(
-        `SELECT id, role, email, full_name, password_hash, status
+        `SELECT id, role, email, full_name, password_hash, status, also_teaches, view_as
            FROM app_user WHERE lower(email) = lower($1)`,
         [body.email],
       );
@@ -167,6 +190,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         }
       }
       throw generic;
+    }
+    // The workspace link path follows the same door rule.
+    if (body.as && (body.as === 'institute') === (result.user.role === 'student')) {
+      throw wrongDoor(body.as);
     }
     signInThrottle.clear(throttleKey);
 
@@ -274,7 +301,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const row = rows[0] ?? grace;
       if (!row) return null;
       const users = await client.query<SessionUser & { status: string }>(
-        'SELECT id, role, email, full_name, status FROM app_user WHERE id = $1',
+        'SELECT id, role, email, full_name, status, also_teaches, view_as FROM app_user WHERE id = $1',
         [row.user_id],
       );
       const user = users.rows[0];
@@ -286,7 +313,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       throw unauthorized('Session expired');
     }
     const institute = await app.db.app.query<SessionInstitute & { closed_at: Date | null }>(
-      'SELECT id, slug, name, approval_status, status, closed_at FROM institute WHERE id = $1',
+      'SELECT id, slug, name, approval_status, status, fees_handled_by, closed_at FROM institute WHERE id = $1',
       [instituteId],
     );
     // A closed workspace can no longer start or extend a session (login already refuses it).
@@ -309,43 +336,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       .object({ slug: z.string().min(1).max(60).optional(), email: z.string().email() })
       .parse(request.body);
     const generic = { message: 'If that account exists, we have emailed a link to reset the password.' };
-    if (!body.slug) {
-      // A profile (a student not tied to one tuition): same answer whether or not it exists.
-      const person = (await personsByEmail(app.db.platform, body.email))[0];
-      if (person) {
-        const recent = await app.db.platform.query(
-          "SELECT 1 FROM person_reset WHERE person_id = $1 AND created_at > now() - interval '1 minute'",
-          [person.id],
-        );
-        if (!recent.rowCount) {
-          await app.db.platform.query(
-            'UPDATE person_reset SET used_at = now() WHERE person_id = $1 AND used_at IS NULL',
-            [person.id],
-          );
-          const raw = randomToken();
-          await app.db.platform.query(
-            `INSERT INTO person_reset (person_id, token_hash, expires_at)
-             VALUES ($1, $2, now() + interval '1 hour')`,
-            [person.id, sha256(raw)],
-          );
-          const link = `${app.config.WEB_ORIGIN}/reset-password?token=p.${raw}`;
-          app.mailer
-            .send({
-              to: person.email,
-              subject: 'Reset your Tuitioni password',
-              text: `Someone asked to reset the password for your Tuitioni profile.\n\nChoose a new password here (the link works once, for one hour):\n${link}\n\nIf this was not you, ignore this email. Your password has not changed.`,
-            })
-            .catch((err) => request.log.error(err, 'reset email failed'));
-        }
-      }
-      return reply.code(202).send(generic);
-    }
-    const institute = await findInstitute(app, body.slug);
-    if (institute && !institute.closed_at) {
+    // Sends the reset link for one tuition's account, under that tuition's row-level security.
+    const sendTenantReset = async (institute: { id: string; name: string }, email: string) => {
       const issued = await withTenant(app.db.app, institute.id, async (c) => {
         const { rows } = await c.query<{ id: string; email: string }>(
           "SELECT id, email FROM app_user WHERE lower(email) = lower($1) AND status = 'active'",
-          [body.email],
+          [email],
         );
         const user = rows[0];
         if (!user) return null;
@@ -386,7 +382,46 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           })
           .catch((err) => request.log.error(err, 'reset email failed'));
       }
+    };
+    if (!body.slug) {
+      // A profile (a student not tied to one tuition): same answer whether or not it exists.
+      const person = (await personsByEmail(app.db.platform, body.email))[0];
+      if (person) {
+        const recent = await app.db.platform.query(
+          "SELECT 1 FROM person_reset WHERE person_id = $1 AND created_at > now() - interval '1 minute'",
+          [person.id],
+        );
+        if (!recent.rowCount) {
+          await app.db.platform.query(
+            'UPDATE person_reset SET used_at = now() WHERE person_id = $1 AND used_at IS NULL',
+            [person.id],
+          );
+          const raw = randomToken();
+          await app.db.platform.query(
+            `INSERT INTO person_reset (person_id, token_hash, expires_at)
+             VALUES ($1, $2, now() + interval '1 hour')`,
+            [person.id, sha256(raw)],
+          );
+          const link = `${app.config.WEB_ORIGIN}/reset-password?token=p.${raw}`;
+          app.mailer
+            .send({
+              to: person.email,
+              subject: 'Reset your Tuitioni password',
+              text: `Someone asked to reset the password for your Tuitioni profile.\n\nChoose a new password here (the link works once, for one hour):\n${link}\n\nIf this was not you, ignore this email. Your password has not changed.`,
+            })
+            .catch((err) => request.log.error(err, 'reset email failed'));
+        }
+      }
+      // Staff (admin or teacher) have no profile: send a link for each such account with this email.
+      for (const row of await rowsByEmail(app.db.platform, body.email)) {
+        if (row.role !== 'student') {
+          await sendTenantReset({ id: row.institute_id, name: row.institute_name }, body.email);
+        }
+      }
+      return reply.code(202).send(generic);
     }
+    const institute = await findInstitute(app, body.slug);
+    if (institute && !institute.closed_at) await sendTenantReset(institute, body.email);
     return reply
       .code(202)
       .send({ message: 'If that account exists, we have emailed a link to reset the password.' });

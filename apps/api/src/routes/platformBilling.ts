@@ -12,7 +12,7 @@ import {
 } from '../billing.js';
 import { withTenant } from '../db/pool.js';
 import { badRequest, conflict, notFound } from '../errors.js';
-import { requireRole, teacherOnly, tenantGuard } from '../guards.js';
+import { adminOnly, requireRole, tenantGuard } from '../guards.js';
 
 // Money is in minor units (paise).
 const money = z.number().int().min(0).max(1_000_000_000);
@@ -285,7 +285,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
 
   // ───────────── the teacher's own billing page ─────────────
 
-  app.get('/institute/billing', { preHandler: [tenantGuard, teacherOnly] }, async (request) => {
+  app.get('/institute/billing', { preHandler: [tenantGuard, adminOnly] }, async (request) => {
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
       const inst = await c.query<{

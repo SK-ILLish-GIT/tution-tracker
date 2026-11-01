@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { withTenant } from './db/pool.js';
 import { forbidden, unauthorized } from './errors.js';
+import { canActAs } from './session.js';
 import type { Role, TenantContext } from './types.js';
 
 /** Verifies the access token. Sets request.user = { sub, role, inst }. */
@@ -38,9 +39,12 @@ export async function tenantGuard(request: FastifyRequest, _reply: FastifyReply)
       closed_at: Date | null;
       user_status: string;
       user_role: string;
+      also_teaches: boolean;
+      fees_handled_by: TenantContext['feesHandledBy'];
     }>(
       `SELECT i.id, i.slug, i.approval_status, i.status, i.closed_at,
-              u.status AS user_status, u.role AS user_role
+              u.status AS user_status, u.role AS user_role, u.also_teaches,
+              i.fees_handled_by
          FROM institute i
          JOIN app_user u ON u.institute_id = i.id AND u.id = $2
         WHERE i.id = $1`,
@@ -48,8 +52,13 @@ export async function tenantGuard(request: FastifyRequest, _reply: FastifyReply)
     );
     return rows[0];
   });
-  // The role in the token must still be the user's role, and the user must still be active.
-  if (!row || row.user_status !== 'active' || row.user_role !== role) throw unauthorized();
+  // The role in the token must still be one this user can act as, and the user must still be active.
+  if (
+    !row ||
+    row.user_status !== 'active' ||
+    !canActAs({ role: row.user_role, also_teaches: row.also_teaches }, role)
+  )
+    throw unauthorized();
 
   request.tenant = {
     id: row.id,
@@ -57,6 +66,7 @@ export async function tenantGuard(request: FastifyRequest, _reply: FastifyReply)
     approvalStatus: row.approval_status,
     status: row.status,
     closed: row.closed_at !== null,
+    feesHandledBy: row.fees_handled_by,
   };
 
   const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
@@ -65,8 +75,32 @@ export async function tenantGuard(request: FastifyRequest, _reply: FastifyReply)
   }
 }
 
+/** The Teacher view only: acts on the caller's own batches. */
 export async function teacherOnly(request: FastifyRequest): Promise<void> {
   if (request.user.role !== 'teacher') throw forbidden();
+}
+
+/** Admin or teacher. What each may see is narrowed by ownerScope(). */
+export async function staffOnly(request: FastifyRequest): Promise<void> {
+  if (request.user.role !== 'teacher' && request.user.role !== 'admin') throw forbidden();
+}
+
+/** The Admin view only: tuition settings, teachers, join requests. */
+export async function adminOnly(request: FastifyRequest): Promise<void> {
+  if (request.user.role !== 'admin') throw forbidden();
+}
+
+/** Changes to fees: only the side the institute gave fee control to (admin or teacher). */
+export async function feeWriterOnly(request: FastifyRequest): Promise<void> {
+  const role = request.user.role;
+  if ((role !== 'teacher' && role !== 'admin') || role !== request.tenant?.feesHandledBy) {
+    throw forbidden('FEES_NOT_YOURS', 'Fees are handled by the ' + (request.tenant?.feesHandledBy ?? 'admin'));
+  }
+}
+
+/** The teacher id to filter batches by: a teacher sees their own; the admin sees all (null). */
+export function ownerScope(request: FastifyRequest): string | null {
+  return request.user.role === 'teacher' ? request.user.sub : null;
 }
 
 /** Mutating teacher routes also need an approved workspace. */

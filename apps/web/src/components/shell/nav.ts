@@ -5,6 +5,7 @@ import {
   CreditCard,
   Home,
   Megaphone,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/lib/paths';
@@ -18,6 +19,13 @@ export interface NavItem {
 }
 
 export const NAV: Record<Role, NavItem[]> = {
+  admin: [
+    { href: '', label: 'Home', icon: Home, tab: true },
+    { href: '/batches', label: 'Batches', icon: BookOpen, tab: true },
+    { href: '/teachers', label: 'Teachers', icon: Users, tab: true },
+    { href: '/fees', label: 'Fees', icon: CreditCard, tab: true },
+    { href: '/notices', label: 'Notices', icon: Megaphone, tab: true },
+  ],
   teacher: [
     { href: '', label: 'Home', icon: Home, tab: true },
     { href: '/classes', label: 'Classes', icon: CalendarDays, tab: true },

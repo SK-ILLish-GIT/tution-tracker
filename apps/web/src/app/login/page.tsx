@@ -1,12 +1,28 @@
 'use client';
 
+import { Building2, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
-import { Field, FormError, formToObject } from '@/components/Field';
-import styles from '@/components/ui.module.css';
+import { Suspense, useEffect, useState } from 'react';
+import { AuthField } from '@/components/auth/AuthField';
+import { AuthError, AuthShell } from '@/components/auth/AuthShell';
+import { Button } from '@/components/ui/button';
 import { describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { basePath } from '@/lib/paths';
+import { cn } from '@/lib/utils';
+
+type Door = 'student' | 'institute';
+
+const DOORS: { id: Door; label: string; icon: typeof Building2; hint: string }[] = [
+  { id: 'institute', label: 'Institute', icon: Building2, hint: 'For admins and teachers of a tuition.' },
+  {
+    id: 'student',
+    label: 'Student',
+    icon: UserRound,
+    hint: 'For students. Your teacher gives you a link or a code to join.',
+  },
+];
 
 function LoginForm() {
   const router = useRouter();
@@ -14,18 +30,39 @@ function LoginForm() {
   const { signIn, switchTuition } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Students and institute staff (admin, teacher) use different doors. The last one is remembered.
+  const [door, setDoor] = useState<Door>('institute');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('login-door');
+      if (saved === 'student' || saved === 'institute') setDoor(saved);
+    } catch {
+      // Storage can be blocked; the default is fine.
+    }
+  }, []);
+  const pick = (d: Door) => {
+    setDoor(d);
+    setError(null);
+    try {
+      localStorage.setItem('login-door', d);
+    } catch {
+      // Nothing depends on it.
+    }
+  };
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const v = formToObject(e.currentTarget);
+    const f = new FormData(e.currentTarget);
     try {
-      const slug = (v.slug ?? '').trim().toLowerCase();
+      // A link that came with a workspace name (?workspace=) still opens that tuition.
+      const slug = (params.get('workspace') ?? '').trim().toLowerCase();
       const session = await signIn({
         ...(slug ? { slug } : {}),
-        email: v.email ?? '',
-        password: v.password ?? '',
+        as: door,
+        email: String(f.get('email') ?? ''),
+        password: String(f.get('password') ?? ''),
       });
       // A profile with no tuition goes to its own page.
       if (!session.institute) return router.push('/me');
@@ -47,48 +84,71 @@ function LoginForm() {
         }
       }
       if (!landed.institute || landed.user.role === 'person') return router.push('/me');
-      router.push(`/${landed.institute.slug}/${landed.user.role}`);
+      router.push(basePath(landed.institute.slug, landed.user.role));
     } catch (err) {
       setError(describeError(err));
       setBusy(false);
     }
   }
 
+  const current = DOORS.find((d) => d.id === door)!;
+
   return (
-    <main className={styles.page}>
-      <h1>Sign in</h1>
-      <form className={styles.form} onSubmit={onSubmit}>
-        <Field
-          label="Tuition name (optional)"
-          name="slug"
-          autoComplete="organization"
-          defaultValue={params.get('workspace') ?? ''}
-          hint="e.g. sharma-maths. Students can leave this empty and sign in with just email and password."
-        />
-        <Field label="Email" name="email" type="email" required autoComplete="username" />
-        <Field
+    <AuthShell
+      footer={
+        door === 'institute' ? (
+          <>
+            Running a tuition?{' '}
+            <Link href="/register" className="font-medium text-primary">
+              Create a workspace
+            </Link>
+          </>
+        ) : (
+          <>Joining a tuition? Ask your teacher for their link.</>
+        )
+      }
+    >
+      <div role="group" aria-label="Sign in as" className="flex rounded-xl bg-muted p-1">
+        {DOORS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={door === id}
+            onClick={() => pick(id)}
+            className={cn(
+              'flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium transition-colors',
+              door === id
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <Icon className="h-4 w-4" aria-hidden /> {label}
+          </button>
+        ))}
+      </div>
+      {/* Same height for both doors, so the form below never moves when the choice changes. */}
+      <p className="mb-3 min-h-10 pt-2 text-xs text-muted-foreground">{current.hint}</p>
+
+      <form onSubmit={onSubmit} className="space-y-4">
+        <AuthField label="Email" name="email" type="email" required autoComplete="username" placeholder="you@example.com" />
+        <AuthField
           label="Password"
           name="password"
           type="password"
           required
           autoComplete="current-password"
+          aside={
+            <Link href="/forgot-password" className="text-primary">
+              Forgot?
+            </Link>
+          }
         />
-        <FormError message={error} />
-        <button className={styles.button} disabled={busy}>
+        <AuthError message={error} />
+        <Button className="w-full" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+        </Button>
       </form>
-      <p className={styles.muted}>
-        <Link
-          href={`/forgot-password${params.get('workspace') ? `?workspace=${params.get('workspace')}` : ''}`}
-        >
-          Forgot your password?
-        </Link>
-      </p>
-      <p className={styles.muted}>
-        New teacher? <Link href="/register">Create a workspace</Link>
-      </p>
-    </main>
+    </AuthShell>
   );
 }
 

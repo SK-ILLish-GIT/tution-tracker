@@ -37,10 +37,11 @@ export function MeShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace('/login');
-    else if (user.role === 'teacher' && institute) router.replace(`/${institute.slug}/teacher`);
+    else if ((user.role === 'teacher' || user.role === 'admin') && institute)
+      router.replace(`/${institute.slug}/teacher`);
   }, [loading, user, institute, router]);
 
-  if (loading || !user || user.role === 'teacher') {
+  if (loading || !user || user.role === 'teacher' || user.role === 'admin') {
     return (
       <main className="mx-auto max-w-lg p-6">
         <p role="status">Loading…</p>

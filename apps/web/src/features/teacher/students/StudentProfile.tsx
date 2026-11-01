@@ -51,9 +51,11 @@ const digits = (p: string) => p.replace(/\D/g, '');
 // One student on one screen: contact, each batch's attendance, and what they owe or have paid.
 export function StudentProfile() {
   const { slug, id } = useParams<{ slug: string; id: string }>();
-  const { request, institute } = useAuth();
+  const { request, institute, user } = useAuth();
   const [p, setP] = useState<Profile | null>(null);
-  const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
+  // Taking a student out of the tuition is the admin's call.
+  const canWrite =
+    user?.role === 'admin' && institute?.approvalStatus === 'approved' && institute.status === 'active';
   const today = new Date().toLocaleDateString('en-CA');
 
   const load = useCallback(async () => {

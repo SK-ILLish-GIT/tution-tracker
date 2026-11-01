@@ -64,7 +64,8 @@ function signedUp(iso: string): string {
 // New signups waiting for a batch. Tap a batch to add them; select several to add them together.
 export function UnassignedScreen() {
   const { slug } = useParams<{ slug: string }>();
-  const { request, institute } = useAuth();
+  const { request, institute, user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
   const [students, setStudents] = useState<Student[] | null>(null);
   const [requests, setRequests] = useState<JoinRequest[]>([]);
@@ -81,7 +82,9 @@ export function UnassignedScreen() {
       const [s, b, r] = await Promise.all([
         request<{ students: Student[] }>('/students?unassigned=true&pageSize=100'),
         request<{ batches: Batch[] }>('/batches?status=active'),
-        request<{ requests: JoinRequest[] }>('/join-requests'),
+        isAdmin
+          ? request<{ requests: JoinRequest[] }>('/join-requests')
+          : Promise.resolve({ requests: [] as JoinRequest[] }),
       ]);
       setRequests(r.requests);
       setStudents([...s.students].sort((a, b2) => b2.createdAt.localeCompare(a.createdAt)));
@@ -89,7 +92,7 @@ export function UnassignedScreen() {
     } catch (err) {
       toast.error(describeError(err));
     }
-  }, [request]);
+  }, [request, isAdmin]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -361,8 +364,9 @@ export function UnassignedScreen() {
                   </dd>
                 </div>
                 <div className="px-3 py-2 text-xs text-muted-foreground">
-                  This month’s invoice is issued now. A custom fee or discount can be set later from
-                  the batch.
+                  This month’s invoice is issued now.
+                  {user?.role === institute?.feesHandledBy &&
+                    ' A custom fee or discount can be set later from the batch.'}
                 </div>
               </dl>
               <div className="mt-4 flex gap-2">

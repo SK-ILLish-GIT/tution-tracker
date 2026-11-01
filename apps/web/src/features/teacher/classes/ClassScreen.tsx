@@ -248,7 +248,8 @@ export function ClassScreen() {
         </section>
       )}
 
-      {finished && !cancelled && (
+      {/* Always shown (and updated live), so the list never shifts when the first mark is made. */}
+      {!cancelled && (
         <div className="grid grid-cols-3 gap-2 text-center">
           <Card className="p-3">
             <div className="text-xl font-semibold text-success">{present}</div>
@@ -259,7 +260,7 @@ export function ClassScreen() {
             <div className="text-xs text-muted-foreground">Absent</div>
           </Card>
           <Card className="p-3">
-            <div className="text-xl font-semibold">{rate}%</div>
+            <div className="text-xl font-semibold">{present + absent > 0 ? `${rate}%` : '–'}</div>
             <div className="text-xs text-muted-foreground">Rate</div>
           </Card>
         </div>
@@ -277,11 +278,6 @@ export function ClassScreen() {
               </Button>
             )}
           </div>
-          {!finished && (
-            <p className="text-xs text-muted-foreground" role="status">
-              {present} present · {absent} absent · {count(null)} not marked
-            </p>
-          )}
           {roster.length >= 8 && (
             <div className="relative">
               <Search

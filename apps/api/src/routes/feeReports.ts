@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { rupees, sendCsv } from '../csv.js';
 import { withTenant } from '../db/pool.js';
-import { teacherOnly, tenantGuard } from '../guards.js';
+import { ownerScope, staffOnly, tenantGuard } from '../guards.js';
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
 
@@ -11,7 +11,8 @@ const REMAINING = `(inv.amount_due - coalesce((SELECT sum(p.amount) FROM payment
 const OPEN = `inv.status IN ('due', 'partially_paid', 'pending_approval')`;
 
 export async function feeReportRoutes(app: FastifyInstance): Promise<void> {
-  const read = [tenantGuard, teacherOnly];
+  // Admin and teachers can read; a teacher's numbers cover their own batches only.
+  const read = [tenantGuard, staffOnly];
 
   // Headline numbers for the teacher's home screen.
   app.get('/reports/fees/summary', { preHandler: read }, async (request) => {
@@ -28,17 +29,25 @@ export async function feeReportRoutes(app: FastifyInstance): Promise<void> {
            coalesce(sum(${REMAINING}) FILTER (WHERE ${OPEN}
               AND inv.due_date < (now() AT TIME ZONE i.timezone)::date), 0)::bigint AS overdue,
            count(DISTINCT e.student_id) FILTER (WHERE ${OPEN}) AS students_owing,
-           (SELECT count(*) FROM payment_claim WHERE status = 'pending') AS pending_claims,
+           (SELECT count(*) FROM payment_claim pc
+              JOIN invoice iv ON iv.id = pc.invoice_id
+              JOIN enrollment ee ON ee.id = iv.enrollment_id
+              JOIN batch bb ON bb.id = ee.batch_id
+             WHERE pc.status = 'pending' AND ($2::uuid IS NULL OR bb.owner_teacher_id = $2)) AS pending_claims,
            (SELECT coalesce(sum(p.amount), 0)::bigint FROM payment p
-             WHERE p.method <> 'credit'
+              JOIN invoice iv ON iv.id = p.invoice_id
+              JOIN enrollment ee ON ee.id = iv.enrollment_id
+              JOIN batch bb ON bb.id = ee.batch_id
+             WHERE p.method <> 'credit' AND ($2::uuid IS NULL OR bb.owner_teacher_id = $2)
                AND date_trunc('month', p.received_on) = date_trunc('month', (now() AT TIME ZONE i.timezone)::date)
            ) AS collected
          FROM institute i
-         LEFT JOIN invoice inv ON inv.institute_id = i.id
-         LEFT JOIN enrollment e ON e.id = inv.enrollment_id
+         LEFT JOIN enrollment e ON e.institute_id = i.id
+         LEFT JOIN batch eb ON eb.id = e.batch_id AND ($2::uuid IS NULL OR eb.owner_teacher_id = $2)
+         LEFT JOIN invoice inv ON inv.enrollment_id = e.id AND eb.id IS NOT NULL
         WHERE i.id = $1
         GROUP BY i.id, i.timezone`,
-        [request.tenant!.id],
+        [request.tenant!.id, ownerScope(request)],
       );
       const r = rows[0]!;
       return {
@@ -85,10 +94,11 @@ export async function feeReportRoutes(app: FastifyInstance): Promise<void> {
            JOIN institute i ON i.id = inv.institute_id
           WHERE ${OPEN} AND inv.due_date < (now() AT TIME ZONE i.timezone)::date
             AND ($1::uuid IS NULL OR b.id = $1)
+            AND ($3::uuid IS NULL OR b.owner_teacher_id = $3)
           GROUP BY u.id, b.id
          HAVING count(*) >= $2
           ORDER BY min(inv.due_date), u.full_name`,
-        [q.batchId ?? null, q.minMonthsOverdue],
+        [q.batchId ?? null, q.minMonthsOverdue, ownerScope(request)],
       );
       return {
         defaulters: rows.map((r) => ({
@@ -153,8 +163,9 @@ export async function feeReportRoutes(app: FastifyInstance): Promise<void> {
           WHERE p.method <> 'credit'
             AND to_char(p.received_on, 'YYYY-MM') =
                 coalesce($1::text, to_char((now() AT TIME ZONE i.timezone)::date, 'YYYY-MM'))
+            AND ($2::uuid IS NULL OR b.owner_teacher_id = $2)
           GROUP BY ${label} ORDER BY sum(p.amount) DESC`,
-        [q.month ?? null],
+        [q.month ?? null, ownerScope(request)],
       );
       return {
         month: q.month ?? null,

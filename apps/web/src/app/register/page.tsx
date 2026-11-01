@@ -1,9 +1,11 @@
 'use client';
 
+import { CircleCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Field, FormError, formToObject } from '@/components/Field';
-import styles from '@/components/ui.module.css';
+import { AuthField } from '@/components/auth/AuthField';
+import { AuthError, AuthShell } from '@/components/auth/AuthShell';
+import { Button } from '@/components/ui/button';
 import { api, describeError } from '@/lib/api';
 
 export default function RegisterPage() {
@@ -15,10 +17,21 @@ export default function RegisterPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const v = formToObject(e.currentTarget);
+    const f = new FormData(e.currentTarget);
+    const text = (k: string) => String(f.get(k) ?? '').trim();
     try {
       const res = await api<{ message: string }>('/institutes', {
-        body: { ...v, slug: (v.slug ?? '').toLowerCase(), acceptTerms: v.acceptTerms === 'on' },
+        body: {
+          fullName: text('fullName'),
+          name: text('name'),
+          slug: text('slug').toLowerCase(),
+          subject: text('subject') || undefined,
+          contactPhone: text('contactPhone') || undefined,
+          email: text('email'),
+          password: String(f.get('password') ?? ''),
+          alsoTeaches: f.get('alsoTeaches') === 'on',
+          acceptTerms: f.get('acceptTerms') === 'on',
+        },
       });
       setDone(res.message);
     } catch (err) {
@@ -30,35 +43,51 @@ export default function RegisterPage() {
 
   if (done) {
     return (
-      <main className={styles.page}>
-        <h1>Thanks for registering</h1>
-        <p role="status">{done}</p>
-        <p>
-          <Link href="/login">Go to sign in</Link>
-        </p>
-      </main>
+      <AuthShell>
+        <div className="text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <CircleCheck className="h-6 w-6" aria-hidden />
+          </div>
+          <h1 className="mt-3 text-lg font-semibold">Thanks for registering</h1>
+          <p role="status" className="mt-1 text-sm text-muted-foreground">
+            {done}
+          </p>
+          <Button asChild className="mt-4 w-full">
+            <Link href="/login">Go to sign in</Link>
+          </Button>
+        </div>
+      </AuthShell>
     );
   }
 
   return (
-    <main className={styles.page}>
-      <h1>Create your workspace</h1>
-      <p className={styles.muted}>
-        For private tuition teachers. Our team approves each new workspace.
-      </p>
-      <form className={styles.form} onSubmit={onSubmit}>
-        <Field label="Your name" name="fullName" required autoComplete="name" />
-        <Field label="Tuition name" name="name" required hint="e.g. Sharma Maths Classes" />
-        <Field
+    <AuthShell
+      title="Create your workspace"
+      subtitle="For tuitions and tuition teachers. Our team approves each new workspace."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link href="/login" className="font-medium text-primary">
+            Sign in
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={onSubmit} className="space-y-4">
+        <AuthField label="Your name" name="fullName" required autoComplete="name" />
+        <AuthField label="Tuition name" name="name" required hint="For example, Sharma Maths Classes." />
+        <AuthField
           label="Workspace name"
           name="slug"
           required
-          hint="3–40 lowercase letters, numbers or hyphens. Students will use it in your sign-up link."
+          hint="3–40 lowercase letters, numbers or hyphens. It becomes your students’ sign-up link."
         />
-        <Field label="Subject" name="subject" />
-        <Field label="Phone" name="contactPhone" type="tel" autoComplete="tel" />
-        <Field label="Email" name="email" type="email" required autoComplete="email" />
-        <Field
+        <div className="grid grid-cols-2 gap-3">
+          <AuthField label="Subject" name="subject" />
+          <AuthField label="Phone" name="contactPhone" type="tel" autoComplete="tel" />
+        </div>
+        <AuthField label="Email" name="email" type="email" required autoComplete="email" />
+        <AuthField
           label="Password"
           name="password"
           type="password"
@@ -67,15 +96,19 @@ export default function RegisterPage() {
           autoComplete="new-password"
           hint="At least 10 characters."
         />
-        <label className={styles.checkRow}>
-          <input type="checkbox" name="acceptTerms" required />
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="alsoTeaches" defaultChecked className="mt-1" />
+          <span>I teach classes myself. You can add other teachers later.</span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="acceptTerms" required className="mt-1" />
           <span>I accept the terms of service and privacy policy.</span>
         </label>
-        <FormError message={error} />
-        <button className={styles.button} disabled={busy}>
-          {busy ? 'Registering…' : 'Register'}
-        </button>
+        <AuthError message={error} />
+        <Button className="w-full" disabled={busy}>
+          {busy ? 'Registering…' : 'Create workspace'}
+        </Button>
       </form>
-    </main>
+    </AuthShell>
   );
 }

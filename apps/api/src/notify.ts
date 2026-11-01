@@ -39,12 +39,24 @@ export async function notify(client: pg.PoolClient, n: NotificationInput): Promi
   );
 }
 
-/** The workspace's teacher(s). Under row-level security this is only the current tenant's. */
-export async function teacherIds(client: pg.PoolClient): Promise<string[]> {
+/** The workspace's admin(s). Under row-level security this is only the current tenant's. */
+export async function adminIds(client: pg.PoolClient): Promise<string[]> {
   const { rows } = await client.query<{ id: string }>(
-    "SELECT id FROM app_user WHERE role = 'teacher' AND status = 'active'",
+    "SELECT id FROM app_user WHERE role = 'admin' AND status = 'active'",
   );
   return rows.map((r) => r.id);
+}
+
+/** Admins, plus a batch's own teacher when that batch has one who is not an admin already. */
+export async function adminsAndTeacherOf(client: pg.PoolClient, batchId: string): Promise<string[]> {
+  const ids = new Set(await adminIds(client));
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT u.id FROM batch b JOIN app_user u ON u.id = b.owner_teacher_id
+      WHERE b.id = $1 AND u.status = 'active'`,
+    [batchId],
+  );
+  for (const r of rows) ids.add(r.id);
+  return [...ids];
 }
 
 /** Active students in one batch, or in the whole workspace when no batch is given. */

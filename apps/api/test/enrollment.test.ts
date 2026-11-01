@@ -127,7 +127,7 @@ describe('enrolling students', () => {
     expect(archived.json().error.code).toBe('BATCH_ARCHIVED');
 
     const open = await newBatch();
-    await patch(`/students/${s.id}/status`, { status: 'inactive' });
+    await patch(`/students/${s.id}/status`, { status: 'inactive' }, teacher.adminToken);
     const inactive = await post(`/batches/${open}/enrollments`, { studentId: s.id });
     expect(inactive.json().error.code).toBe('STUDENT_INACTIVE');
   });
@@ -258,7 +258,7 @@ describe('student directory', () => {
     const s = await newStudent(ctx, teacher.slug);
     await post(`/batches/${batchId}/enrollments`, { studentId: s.id });
 
-    const res = await patch(`/students/${s.id}/status`, { status: 'inactive' });
+    const res = await patch(`/students/${s.id}/status`, { status: 'inactive' }, teacher.adminToken);
     expect(res.json().student).toMatchObject({ status: 'inactive', activeBatches: 0 });
 
     // They can still sign in to their own profile, but no longer open this tuition.

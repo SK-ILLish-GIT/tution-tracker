@@ -3,8 +3,9 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { audit, withTenant } from '../db/pool.js';
-import { badRequest, notFound } from '../errors.js';
-import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
+import { approvedOnly, ownerScope, staffOnly, tenantGuard } from '../guards.js';
+import { assertBatch } from '../scope.js';
 import { batchClashes, generateSessions, resyncBatchSessions } from '../sessions.js';
 
 // Money is in minor units (paise), e.g. ₹1,500 = 150000.
@@ -35,6 +36,8 @@ const createBody = z
     monthlyFee: money,
     admissionFee: money.optional(),
     schedule: scheduleSchema.default([]),
+    // Admin only: who teaches this batch. A teacher always creates for themself.
+    teacherId: z.string().uuid().optional(),
   })
   .refine((b) => !b.endDate || b.endDate >= b.startDate, {
     message: 'End date must not be before the start date',
@@ -50,6 +53,8 @@ const updateBody = z
     endDate: date.nullable(),
     monthlyFee: money,
     admissionFee: money.nullable(),
+    // Admin only: hand the batch to another teacher.
+    teacherId: z.string().uuid(),
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, 'Nothing to update');
@@ -67,6 +72,8 @@ interface BatchRow {
   admission_fee: number | null;
   status: string;
   active_students: number;
+  owner_teacher_id: string;
+  teacher_name: string | null;
 }
 
 interface RuleRow {
@@ -78,7 +85,8 @@ interface RuleRow {
 
 const BATCH_SELECT = `
   SELECT b.id, b.name, b.subject, b.location, b.start_date, b.end_date, b.monthly_fee,
-         b.admission_fee, b.status,
+         b.admission_fee, b.status, b.owner_teacher_id,
+         (SELECT t.full_name FROM app_user t WHERE t.id = b.owner_teacher_id) AS teacher_name,
          (SELECT count(*) FROM enrollment e WHERE e.batch_id = b.id AND e.status = 'active')
            AS active_students
     FROM batch b`;
@@ -117,6 +125,7 @@ function presentBatch(b: BatchRow, rules: RuleRow[]) {
     monthlyFee: b.monthly_fee,
     admissionFee: b.admission_fee,
     status: b.status,
+    teacher: { id: b.owner_teacher_id, name: b.teacher_name },
     activeStudents: b.active_students,
     schedule: rules.map((r) => ({
       weekday: r.weekday,
@@ -124,6 +133,16 @@ function presentBatch(b: BatchRow, rules: RuleRow[]) {
       durationMin: r.duration_min,
     })),
   };
+}
+
+/** Someone who can teach here: a teacher, or an admin who also teaches. */
+async function assertTeacher(client: pg.PoolClient, userId: string): Promise<void> {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM app_user
+      WHERE id = $1 AND status = 'active' AND (role = 'teacher' OR (role = 'admin' AND also_teaches))`,
+    [userId],
+  );
+  if (!rowCount) throw badRequest('NOT_A_TEACHER', 'Pick a teacher who works in this tuition');
 }
 
 async function replaceSchedule(
@@ -143,19 +162,24 @@ async function replaceSchedule(
 }
 
 export async function batchRoutes(app: FastifyInstance): Promise<void> {
-  const write = [tenantGuard, teacherOnly, approvedOnly];
+  const write = [tenantGuard, staffOnly, approvedOnly];
 
   app.post('/batches', { preHandler: write }, async (request, reply) => {
     const body = createBody.parse(request.body);
     const tenantId = request.tenant!.id;
+    // A teacher creates for themself. An admin names the teacher (or themself, if they teach).
+    const isAdmin = request.user.role === 'admin';
+    if (!isAdmin && body.teacherId && body.teacherId !== request.user.sub) throw forbidden();
+    const owner = isAdmin ? (body.teacherId ?? request.user.sub) : request.user.sub;
     const result = await withTenant(app.db.app, tenantId, async (c) => {
+      await assertTeacher(c, owner);
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO batch (institute_id, owner_teacher_id, name, subject, location, start_date,
                             end_date, monthly_fee, admission_fee)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
         [
           tenantId,
-          request.user.sub,
+          owner,
           body.name,
           body.subject ?? null,
           body.location ?? null,
@@ -187,15 +211,16 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
       .object({ status: z.enum(['active', 'archived']).optional() })
       .parse(request.query);
     const tenantId = request.tenant!.id;
-    const isTeacher = request.user.role === 'teacher';
+    const isStaff = request.user.role === 'teacher' || request.user.role === 'admin';
     const batches = await withTenant(app.db.app, tenantId, (c) =>
       loadBatches(
         c,
         `WHERE ($1::text IS NULL OR b.status = $1)
+           AND ($4::uuid IS NULL OR b.owner_teacher_id = $4)
            AND ($2::boolean OR EXISTS (
                  SELECT 1 FROM enrollment e
                   WHERE e.batch_id = b.id AND e.student_id = $3 AND e.status = 'active'))`,
-        [status ?? null, isTeacher, request.user.sub],
+        [status ?? null, isStaff, request.user.sub, ownerScope(request)],
       ),
     );
     return { batches };
@@ -203,7 +228,7 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
 
   // Teacher: what each batch card needs besides its own columns: next class, money still owed, and
   // how many students are below the low-attendance level.
-  app.get('/batches/overview', { preHandler: [tenantGuard, teacherOnly] }, async (request) => {
+  app.get('/batches/overview', { preHandler: [tenantGuard, staffOnly] }, async (request) => {
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       const { rows } = await c.query(
         `SELECT b.id,
@@ -222,7 +247,9 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
                     WHERE e.batch_id = b.id AND e.status = 'active'
                     GROUP BY e.id
                    HAVING count(*) FILTER (WHERE a.status = 'present') * 100.0 / count(*) < i.low_attendance_pct) x)::int AS low_count
-           FROM batch b JOIN institute i ON i.id = b.institute_id`,
+           FROM batch b JOIN institute i ON i.id = b.institute_id
+          WHERE ($1::uuid IS NULL OR b.owner_teacher_id = $1)`,
+        [ownerScope(request)],
       );
       return {
         batches: rows.map((r) => ({
@@ -237,14 +264,15 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/batches/:id', { preHandler: [tenantGuard] }, async (request) => {
     const { id } = idParams.parse(request.params);
-    const isTeacher = request.user.role === 'teacher';
+    const isStaff = request.user.role === 'teacher' || request.user.role === 'admin';
     const batch = await withTenant(app.db.app, request.tenant!.id, async (c) => {
       const [b] = await loadBatches(
         c,
-        `WHERE b.id = $1 AND ($2::boolean OR EXISTS (
+        `WHERE b.id = $1 AND ($4::uuid IS NULL OR b.owner_teacher_id = $4)
+           AND ($2::boolean OR EXISTS (
            SELECT 1 FROM enrollment e
             WHERE e.batch_id = b.id AND e.student_id = $3 AND e.status = 'active'))`,
-        [id, isTeacher, request.user.sub],
+        [id, isStaff, request.user.sub, ownerScope(request)],
       );
       return b;
     });
@@ -256,9 +284,15 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const body = updateBody.parse(request.body);
     const tenantId = request.tenant!.id;
+    if (body.teacherId && request.user.role !== 'admin') throw forbidden();
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertBatch(c, request, id);
       const before = (await c.query('SELECT * FROM batch WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!before) throw notFound('Batch not found');
+      if (body.teacherId) {
+        await assertTeacher(c, body.teacherId);
+        await c.query('UPDATE batch SET owner_teacher_id = $2 WHERE id = $1', [id, body.teacherId]);
+      }
       const has = (k: keyof typeof body) => k in body;
       await c.query(
         `UPDATE batch SET
@@ -311,6 +345,7 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
     const rules = scheduleSchema.parse((request.body as { schedule?: unknown } | null)?.schedule);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertBatch(c, request, id);
       const found = await c.query('SELECT 1 FROM batch WHERE id = $1 FOR UPDATE', [id]);
       if (!found.rowCount) throw notFound('Batch not found');
       await replaceSchedule(c, tenantId, id, rules);
@@ -332,6 +367,7 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
+      await assertBatch(c, request, id);
       // The archive day is kept so billing still counts the batch's students up to that day.
       const res = await c.query(
         `UPDATE batch b SET status = 'archived', archived_on = (now() AT TIME ZONE i.timezone)::date
@@ -363,13 +399,14 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
   app.get('/batches/:id/sessions', { preHandler: [tenantGuard] }, async (request) => {
     const { id } = idParams.parse(request.params);
     const q = z.object({ from: date.optional(), to: date.optional() }).parse(request.query);
-    const isTeacher = request.user.role === 'teacher';
+    const isStaff = request.user.role === 'teacher' || request.user.role === 'admin';
     const rows = await withTenant(app.db.app, request.tenant!.id, async (c) => {
       const visible = await c.query(
-        `SELECT 1 FROM batch b WHERE b.id = $1 AND ($2::boolean OR EXISTS (
+        `SELECT 1 FROM batch b WHERE b.id = $1 AND ($4::uuid IS NULL OR b.owner_teacher_id = $4)
+            AND ($2::boolean OR EXISTS (
            SELECT 1 FROM enrollment e
             WHERE e.batch_id = b.id AND e.student_id = $3 AND e.status = 'active'))`,
-        [id, isTeacher, request.user.sub],
+        [id, isStaff, request.user.sub, ownerScope(request)],
       );
       if (!visible.rowCount) throw notFound('Batch not found');
       return (

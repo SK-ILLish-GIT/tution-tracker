@@ -28,11 +28,14 @@ beforeAll(async () => {
   b = await approvedTeacher(ctx, admin);
   const t = await registerTeacher(ctx);
   await platformAction(ctx, admin, t.instituteId, 'approve');
+  // A new workspace opens in the Admin view, which is what the join-approval flow needs.
+  const gatedToken = (await login(ctx, t.slug, t.email)).json().accessToken as string;
   gated = {
     slug: t.slug,
     email: t.email,
     instituteId: t.instituteId,
-    token: (await login(ctx, t.slug, t.email)).json().accessToken as string,
+    token: gatedToken,
+    adminToken: gatedToken,
   };
   gatedCode = await codeOf(gated);
   await createBatch(ctx, a.token, { name: 'A batch' });
@@ -49,7 +52,7 @@ const call = (method: 'GET' | 'POST' | 'PATCH', url: string, token?: string, pay
   });
 
 async function codeOf(t: ApprovedTeacher): Promise<string> {
-  return (await call('GET', '/settings', t.token)).json().settings.joinCode as string;
+  return (await call('GET', '/settings', t.adminToken)).json().settings.joinCode as string;
 }
 
 const signup = (slug: string, email: string, password = PASSWORD) =>
@@ -134,8 +137,8 @@ describe('joining a tuition needs the teacher’s approval', () => {
     const email = emailOf('mine');
     await signup(gated.slug, email);
     const req = (await call('GET', '/join-requests', gated.token)).json().requests.find((r: { email: string }) => r.email === email);
-    expect((await call('GET', '/join-requests', a.token)).json().requests).toEqual([]);
-    expect((await call('POST', `/join-requests/${req.id}/approve`, a.token, {})).statusCode).toBe(404);
+    expect((await call('GET', '/join-requests', a.adminToken)).json().requests).toEqual([]);
+    expect((await call('POST', `/join-requests/${req.id}/approve`, a.adminToken, {})).statusCode).toBe(404);
   });
 });
 

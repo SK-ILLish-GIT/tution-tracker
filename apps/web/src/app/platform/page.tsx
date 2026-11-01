@@ -17,6 +17,7 @@ interface InstituteRow {
   students: number;
   activeStudents: number;
   batches: number;
+  feesHandledBy: 'admin' | 'teacher';
 }
 
 type Action = 'approve' | 'reject' | 'suspend' | 'reactivate';
@@ -39,10 +40,26 @@ export default function PlatformHome() {
     void load();
   }, [load]);
 
+  // Who handles fees is chosen when a workspace is approved, and can be changed later.
+  const [fees, setFees] = useState<Record<string, 'admin' | 'teacher'>>({});
+
+  async function setHandler(id: string, handledBy: 'admin' | 'teacher') {
+    setError(null);
+    try {
+      await request(`/platform/institutes/${id}/fees-handler`, { method: 'POST', body: { handledBy } });
+      await load();
+    } catch (err) {
+      setError(describeError(err));
+    }
+  }
+
   async function act(id: string, action: Action) {
     setError(null);
     try {
-      await request(`/platform/institutes/${id}/${action}`, { method: 'POST', body: {} });
+      await request(`/platform/institutes/${id}/${action}`, {
+        method: 'POST',
+        body: action === 'approve' ? { feesHandledBy: fees[id] ?? 'admin' } : {},
+      });
       await load();
     } catch (err) {
       setError(describeError(err));
@@ -68,6 +85,16 @@ export default function PlatformHome() {
                   <strong>{r.name}</strong> <span className={styles.muted}>/{r.slug}</span>
                 </span>
                 <span className={styles.row}>
+                  <label>
+                    Fees handled by{' '}
+                    <select
+                      value={fees[r.id] ?? 'admin'}
+                      onChange={(e) => setFees({ ...fees, [r.id]: e.target.value as 'admin' | 'teacher' })}
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="teacher">Teachers</option>
+                    </select>
+                  </label>
                   <button className={styles.button} onClick={() => act(r.id, 'approve')}>
                     Approve
                   </button>
@@ -93,6 +120,7 @@ export default function PlatformHome() {
                 <th>Students</th>
                 <th>Enrolled now</th>
                 <th>Batches</th>
+                <th>Fees handled by</th>
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -115,6 +143,16 @@ export default function PlatformHome() {
                   <td>{r.students}</td>
                   <td>{r.activeStudents}</td>
                   <td>{r.batches}</td>
+                  <td>
+                    <select
+                      aria-label={`Fees handled by, ${r.name}`}
+                      value={r.feesHandledBy}
+                      onChange={(e) => void setHandler(r.id, e.target.value as 'admin' | 'teacher')}
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="teacher">Teachers</option>
+                    </select>
+                  </td>
                   <td>
                     {r.status === 'active' ? (
                       <button className={styles.secondary} onClick={() => act(r.id, 'suspend')}>

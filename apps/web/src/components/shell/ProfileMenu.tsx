@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Moon, Settings, Sun, UserRound } from 'lucide-react';
+import { LogOut, Moon, Repeat, Settings, Sun, UserRound } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/lib/auth';
 import { basePath } from '@/lib/paths';
+import { toast } from 'sonner';
+import { describeError } from '@/lib/api';
 
 const initials = (name: string) =>
   name
@@ -29,7 +31,7 @@ const initials = (name: string) =>
 // The avatar menu: your profile, settings (teachers), a light/dark switch, and sign out.
 export function ProfileMenu() {
   const { slug } = useParams<{ slug: string }>();
-  const { user, signOut } = useAuth();
+  const { user, signOut, switchRole } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -37,6 +39,17 @@ export function ProfileMenu() {
   if (!user || user.role === 'person') return null;
   const base = basePath(slug, user.role);
   const dark = mounted && resolvedTheme === 'dark';
+  // An admin who also teaches can switch views; the other view's home opens.
+  const other = user.roles?.find((r) => r !== user.role && (r === 'admin' || r === 'teacher'));
+  async function changeView() {
+    if (other !== 'admin' && other !== 'teacher') return;
+    try {
+      await switchRole(other);
+      router.push(basePath(slug, other));
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -59,11 +72,16 @@ export function ProfileMenu() {
             <UserRound className="mr-2 h-4 w-4" /> Profile
           </Link>
         </DropdownMenuItem>
-        {user.role === 'teacher' && (
+        {user.role === 'admin' && (
           <DropdownMenuItem asChild>
             <Link href={`${base}/settings`}>
               <Settings className="mr-2 h-4 w-4" /> Settings
             </Link>
+          </DropdownMenuItem>
+        )}
+        {other && (
+          <DropdownMenuItem onSelect={() => void changeView()}>
+            <Repeat className="mr-2 h-4 w-4" /> Switch to {other === 'admin' ? 'Admin' : 'Teacher'} view
           </DropdownMenuItem>
         )}
         <DropdownMenuItem

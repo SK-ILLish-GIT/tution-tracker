@@ -116,7 +116,10 @@ export interface ApprovedTeacher {
   slug: string;
   email: string;
   instituteId: string;
+  /** The Teacher view of the owner (an admin who also teaches). */
   token: string;
+  /** The same person in the Admin view. */
+  adminToken: string;
 }
 
 /** Registers a teacher, has the super-admin approve them, and signs them in. */
@@ -127,8 +130,31 @@ export async function approvedTeacher(ctx: TestCtx, adminToken: string): Promise
   await ctx.db.platform.query('UPDATE institute SET join_requires_approval = false WHERE id = $1', [
     t.instituteId,
   ]);
-  const token = (await login(ctx, t.slug, t.email)).json().accessToken as string;
-  return { slug: t.slug, email: t.email, instituteId: t.instituteId, token };
+  // The owner registers as an admin who also teaches. Most tests drive the Teacher view and let
+  // teachers handle fees, as before; `adminToken` is the same person in the Admin view.
+  await ctx.db.platform.query(
+    "UPDATE institute SET fees_handled_by = 'teacher' WHERE id = $1",
+    [t.instituteId],
+  );
+  await ctx.db.platform.query("UPDATE app_user SET view_as = 'teacher' WHERE institute_id = $1", [
+    t.instituteId,
+  ]);
+  const first = (await login(ctx, t.slug, t.email)).json().accessToken as string;
+  const asAdmin = await ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/role',
+    headers: bearer(first),
+    payload: { role: 'admin' },
+  });
+  const ownerAdmin = asAdmin.json().accessToken as string;
+  const back = await ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/role',
+    headers: bearer(ownerAdmin),
+    payload: { role: 'teacher' },
+  });
+  const token = back.json().accessToken as string;
+  return { slug: t.slug, email: t.email, instituteId: t.instituteId, token, adminToken: ownerAdmin };
 }
 
 export async function newStudent(ctx: TestCtx, slug: string) {

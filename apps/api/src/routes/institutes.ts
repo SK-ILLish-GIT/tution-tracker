@@ -13,6 +13,8 @@ const registerBody = z.object({
   fullName: z.string().trim().min(1).max(120),
   email: z.string().trim().email().max(254),
   password: passwordSchema,
+  // The person who registers is the tuition's admin. Most also teach.
+  alsoTeaches: z.boolean().default(true),
   acceptTerms: z.literal(true, { errorMap: () => ({ message: 'You must accept the terms' }) }),
 });
 
@@ -37,14 +39,15 @@ export async function instituteRoutes(app: FastifyInstance): Promise<void> {
       const instituteId = inst.rows[0]!.id;
       await client.query("SELECT set_config('app.institute_id', $1, true)", [instituteId]);
       const user = await client.query<{ id: string }>(
-        `INSERT INTO app_user (institute_id, role, email, password_hash, full_name, phone)
-         VALUES ($1, 'teacher', $2, $3, $4, $5) RETURNING id`,
+        `INSERT INTO app_user (institute_id, role, also_teaches, view_as, email, password_hash, full_name, phone)
+         VALUES ($1, 'admin', $6, 'admin', $2, $3, $4, $5) RETURNING id`,
         [
           instituteId,
           body.email.toLowerCase(),
           passwordHash,
           body.fullName,
           body.contactPhone ?? null,
+          body.alsoTeaches,
         ],
       );
       await client.query('INSERT INTO institute_subscription (institute_id) VALUES ($1)', [

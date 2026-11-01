@@ -20,6 +20,7 @@ interface Batch {
   status: string;
   monthlyFee: number;
   activeStudents: number;
+  teacher?: { id: string; name: string | null };
   schedule: ScheduleRule[];
 }
 
@@ -33,7 +34,8 @@ interface Overview {
 // Every batch as a card, and a nudge for new signups. Search lives in the top bar.
 export function BatchesScreen() {
   const { slug } = useParams<{ slug: string }>();
-  const { request } = useAuth();
+  const { request, user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const base = `/${slug}/teacher`;
   const [batches, setBatches] = useState<Batch[] | null>(null);
   const [waiting, setWaiting] = useState(0);
@@ -49,7 +51,10 @@ export function BatchesScreen() {
         request<{ batches: Batch[] }>('/batches'),
         request<{ total: number }>('/students?unassigned=true&pageSize=1'),
         request<{ batches: Overview[] }>('/batches/overview'),
-        request<{ requests: unknown[] }>('/join-requests'),
+        // Only the admin approves new students.
+        isAdmin
+          ? request<{ requests: unknown[] }>('/join-requests')
+          : Promise.resolve({ requests: [] as unknown[] }),
       ]);
       setAsking(q.requests.length);
       setBatches(b.batches);
@@ -58,7 +63,7 @@ export function BatchesScreen() {
     } catch (err) {
       setError(describeError(err));
     }
-  }, [request]);
+  }, [request, isAdmin]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -159,6 +164,11 @@ export function BatchesScreen() {
                       <div className="mt-1 text-xs text-muted-foreground">
                         {scheduleText(b.schedule)}
                       </div>
+                      {isAdmin && b.teacher && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          Teacher: {b.teacher.name}
+                        </div>
+                      )}
                       <div className="mt-3 text-sm">
                         {b.activeStudents} student{b.activeStudents === 1 ? '' : 's'}
                         <span className="text-muted-foreground">

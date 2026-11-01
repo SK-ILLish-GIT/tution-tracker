@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { audit, isUniqueViolation, withTenant } from './db/pool.js';
 import { badRequest, conflict, forbidden } from './errors.js';
-import { notify, teacherIds } from './notify.js';
+import { adminIds, notify } from './notify.js';
 import type { PersonRecord } from './people.js';
 
 export interface JoinTarget {
@@ -63,7 +63,7 @@ export async function createMembership(
   if (how === 'join') {
     await notify(c, {
       instituteId,
-      userIds: await teacherIds(c),
+      userIds: await adminIds(c),
       type: 'student.signup',
       title: 'New student signed up',
       body: `${person.full_name} joined. Add them to a batch from the batch page.`,
@@ -126,7 +126,7 @@ export async function requestToJoin(
   await withTenant(app.db.app, tuition.id, async (c) => {
     await notify(c, {
       instituteId: tuition.id,
-      userIds: await teacherIds(c),
+      userIds: await adminIds(c),
       type: 'join.request',
       title: 'A student wants to join',
       body: `${person.full_name} asked to join. Approve or decline from Not in a batch yet.`,

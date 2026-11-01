@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, withTenant } from '../db/pool.js';
 import { badRequest } from '../errors.js';
-import { approvedOnly, teacherOnly, tenantGuard } from '../guards.js';
+import { adminOnly, approvedOnly, staffOnly, tenantGuard } from '../guards.js';
 import { newJoinCode } from '../people.js';
 
 interface Row {
@@ -59,19 +59,25 @@ const COLUMN_OF: Record<keyof z.infer<typeof patchBody>, string> = {
 
 // The teacher's own workspace settings. Changes apply from now on; invoices already issued keep their due date.
 export async function settingsRoutes(app: FastifyInstance): Promise<void> {
-  const guard = [tenantGuard, teacherOnly];
+  const guard = [tenantGuard, adminOnly];
 
-  app.get('/settings', { preHandler: guard }, async (request) => {
+  // Teachers can read the tuition's numbers (attendance levels and so on) but not the join code.
+  app.get('/settings', { preHandler: [tenantGuard, staffOnly] }, async (request) => {
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       const { rows } = await c.query<Row>(`SELECT ${COLUMNS} FROM institute WHERE id = $1`, [
         request.tenant!.id,
       ]);
-      return { settings: present(rows[0]!) };
+      const all = present(rows[0]!);
+      if (request.user.role === 'admin') return { settings: all };
+      const safe = Object.fromEntries(
+        Object.entries(all).filter(([k]) => k !== 'joinCode' && k !== 'joinRequiresApproval'),
+      );
+      return { settings: safe };
     });
   });
 
   // A new code stops the old one working, for a tuition whose code was shared too widely.
-  app.post('/settings/join-code/reset', { preHandler: [tenantGuard, teacherOnly, approvedOnly] }, async (request) => {
+  app.post('/settings/join-code/reset', { preHandler: [tenantGuard, adminOnly, approvedOnly] }, async (request) => {
     const tenantId = request.tenant!.id;
     return withTenant(app.db.app, tenantId, async (c) => {
       const code = newJoinCode();

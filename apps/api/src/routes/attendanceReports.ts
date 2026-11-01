@@ -3,13 +3,14 @@ import { z } from 'zod';
 import { sendCsv } from '../csv.js';
 import { withTenant } from '../db/pool.js';
 import { notFound } from '../errors.js';
-import { teacherOnly, tenantGuard } from '../guards.js';
+import { ownerScope, staffOnly, tenantGuard } from '../guards.js';
+import { assertBatch } from '../scope.js';
 
 // Only marks that count: the class was held, and a self check-in the teacher has approved or changed.
 const COUNTED = `s.status = 'held' AND (a.source <> 'self_checkin' OR a.confirmed)`;
 
 export async function attendanceReportRoutes(app: FastifyInstance): Promise<void> {
-  const read = [tenantGuard, teacherOnly];
+  const read = [tenantGuard, staffOnly];
 
   // Students below the workspace's attendance threshold, across all active batches.
   app.get('/reports/low-attendance', { preHandler: read }, async (request) => {
@@ -34,11 +35,12 @@ export async function attendanceReportRoutes(app: FastifyInstance): Promise<void
            JOIN institute i ON i.id = e.institute_id
            JOIN attendance a ON a.enrollment_id = e.id
            JOIN session s ON s.id = a.session_id
-          WHERE e.status = 'active' AND ${COUNTED}
+          WHERE e.status = 'active' AND ${COUNTED} AND ($1::uuid IS NULL OR b.owner_teacher_id = $1)
           GROUP BY u.id, u.full_name, b.id, b.name, i.low_attendance_pct, i.serious_attendance_pct
          HAVING count(*) > 0
             AND count(*) FILTER (WHERE a.status = 'present') * 100.0 / count(*) < i.low_attendance_pct
           ORDER BY count(*) FILTER (WHERE a.status = 'present') * 1.0 / count(*), u.full_name`,
+        [ownerScope(request)],
       );
       return {
         threshold: rows[0]?.threshold ?? null,
@@ -67,6 +69,7 @@ export async function attendanceReportRoutes(app: FastifyInstance): Promise<void
       .parse(request.query);
 
     const sheet = await withTenant(app.db.app, request.tenant!.id, async (c) => {
+      await assertBatch(c, request, q.batchId);
       const batch = await c.query<{ name: string }>('SELECT name FROM batch WHERE id = $1', [
         q.batchId,
       ]);

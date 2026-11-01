@@ -117,9 +117,18 @@ export function ProfileScreen() {
   if (!user) return null;
   // A student edits their name below, so it is not listed twice.
   const rows: [string, string][] = [
-    ...(user.role !== 'teacher' ? [] : ([['Name', user.fullName]] as [string, string][])),
+    ...(user.role === 'student' ? [] : ([['Name', user.fullName]] as [string, string][])),
     ['Email', user.email],
-    ['Role', user.role === 'teacher' ? 'Teacher' : 'Student'],
+    [
+      'Role',
+      user.roles && user.roles.length > 1
+        ? 'Admin and teacher'
+        : user.role === 'admin'
+          ? 'Admin'
+          : user.role === 'teacher'
+            ? 'Teacher'
+            : 'Student',
+    ],
   ];
   return (
     <div className="space-y-5">
@@ -140,7 +149,7 @@ export function ProfileScreen() {
           </div>
         ))}
       </dl>
-      {user.role !== 'teacher' && <StudentDetails />}
+      {user.role === 'student' && <StudentDetails />}
     </div>
   );
 }

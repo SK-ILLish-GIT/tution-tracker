@@ -3,7 +3,7 @@ import type { Db } from './db/pool.js';
 import type { Mailer } from './mail.js';
 
 /** `person` is a student's profile signed in on its own, before (or outside) any tuition. */
-export type Role = 'teacher' | 'student' | 'platform' | 'person';
+export type Role = 'admin' | 'teacher' | 'student' | 'platform' | 'person';
 
 export interface AuthPayload {
   sub: string;
@@ -18,6 +18,8 @@ export interface TenantContext {
   approvalStatus: 'pending' | 'approved' | 'rejected';
   status: 'active' | 'suspended';
   closed: boolean;
+  /** Who handles fees: the admin or the teachers. Set by the platform admin. */
+  feesHandledBy: 'admin' | 'teacher';
 }
 
 declare module '@fastify/jwt' {
