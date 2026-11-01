@@ -8,7 +8,7 @@ import { APP_NAME } from '@/lib/config';
 import { basePath } from '@/lib/paths';
 
 // The top bar. Someone already signed in gets a way straight back to their tuition.
-export function LandingNav() {
+export function LandingNav({ audience = 'teacher' }: { audience?: 'teacher' | 'student' }) {
   const { user, institute } = useAuth();
   const back =
     user?.role === 'person'
@@ -26,8 +26,11 @@ export function LandingNav() {
           {APP_NAME}
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1">
-          <a href="#pricing" className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
-            Pricing
+          <a
+            href={audience === 'student' ? '#join' : '#pricing'}
+            className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            {audience === 'student' ? 'How to join' : 'Pricing'}
           </a>
           {back ? (
             <Button asChild size="sm" className="max-w-40">
@@ -37,7 +40,7 @@ export function LandingNav() {
             </Button>
           ) : (
             <Button asChild size="sm" variant="outline">
-              <Link href="/login">Sign in</Link>
+              <Link href={audience === 'student' ? '/login?as=student' : '/login'}>Sign in</Link>
             </Button>
           )}
         </nav>

@@ -33,13 +33,16 @@ function LoginForm() {
   // Students and institute staff (admin, teacher) use different doors. The last one is remembered.
   const [door, setDoor] = useState<Door>('institute');
   useEffect(() => {
+    // A link can choose the door (?as=student), which beats the one used last time.
+    const asked = params.get('as');
+    if (asked === 'student' || asked === 'institute') return setDoor(asked);
     try {
       const saved = localStorage.getItem('login-door');
       if (saved === 'student' || saved === 'institute') setDoor(saved);
     } catch {
       // Storage can be blocked; the default is fine.
     }
-  }, []);
+  }, [params]);
   const pick = (d: Door) => {
     setDoor(d);
     setError(null);

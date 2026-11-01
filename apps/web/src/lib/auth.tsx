@@ -62,6 +62,8 @@ interface AuthState {
   /** An admin who also teaches moves between the Admin and Teacher views. */
   switchRole(role: 'admin' | 'teacher'): Promise<SessionResponse>;
   signUpStudent(input: Record<string, string | undefined>): Promise<SessionResponse>;
+  /** A student's own profile, made before they belong to any tuition. */
+  signUpProfile(input: Record<string, string | undefined>): Promise<SessionResponse>;
   signOut(): Promise<void>;
   /** Calls the API as the signed-in user, refreshing the access token once if it has expired. */
   request<T>(path: string, opts?: RequestOptions): Promise<T>;
@@ -129,6 +131,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signUpStudent = useCallback<AuthState['signUpStudent']>(
     async (input) => {
       const s = await api<SessionResponse>('/auth/student-signup', { body: input });
+      update(s);
+      return s;
+    },
+    [update],
+  );
+
+  const signUpProfile = useCallback<AuthState['signUpProfile']>(
+    async (input) => {
+      const s = await api<SessionResponse>('/auth/signup-profile', { body: input });
       update(s);
       return s;
     },
@@ -222,6 +233,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       switchTuition,
       switchRole,
       signUpStudent,
+      signUpProfile,
       signOut,
       request,
       download,
@@ -233,6 +245,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       switchTuition,
       switchRole,
       signUpStudent,
+      signUpProfile,
       signOut,
       request,
       download,
