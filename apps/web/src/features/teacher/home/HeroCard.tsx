@@ -7,6 +7,7 @@ export interface HeroClass {
   id: string;
   batchName: string;
   startsAt: string;
+  endsAt: string;
   enrolled: number;
   checkinOpen: boolean;
   /** Set when the class is already under way or has check-ins to approve. */
@@ -27,11 +28,13 @@ function countdown(iso: string, now: number): string {
 // The next class that still needs marking, with the one button a teacher wants. A class that has
 // started (or has check-in open) gets a "Live" look and shows how many students have checked in.
 export function HeroCard({ cls, base, now }: { cls: HeroClass; base: string; now: number }) {
-  const live = new Date(cls.startsAt).getTime() <= now || cls.checkinOpen;
+  // A class that has already finished and was never marked is not "live": it needs catching up.
+  const ended = new Date(cls.endsAt).getTime() <= now && !cls.checkinOpen;
+  const live = !ended && (new Date(cls.startsAt).getTime() <= now || cls.checkinOpen);
   return (
     <Link
       href={`${base}/classes/${cls.id}`}
-      aria-label={`${live ? 'Class in progress' : 'Next class'}: ${cls.batchName}. Open class`}
+      aria-label={`${ended ? 'Class not marked yet' : live ? 'Class in progress' : 'Next class'}: ${cls.batchName}. Open class`}
       className={cn(
         'flex h-full flex-col justify-between rounded-2xl p-5 text-primary-foreground outline-offset-2 transition-transform active:scale-[0.99]',
         live ? 'bg-success ring-4 ring-success/25' : 'bg-primary',
@@ -47,14 +50,16 @@ export function HeroCard({ cls, base, now }: { cls: HeroClass; base: string; now
             Live now
           </span>
         ) : (
-          <span className="opacity-90">Next class</span>
+          <span className="opacity-90">{ended ? 'Class ended' : 'Next class'}</span>
         )}
         <span className="opacity-90">
-          {live
-            ? cls.checkinOpen
-              ? 'Check-in open'
-              : 'In progress'
-            : countdown(cls.startsAt, now)}
+          {ended
+            ? 'Not marked yet'
+            : live
+              ? cls.checkinOpen
+                ? 'Check-in open'
+                : 'In progress'
+              : countdown(cls.startsAt, now)}
         </span>
       </div>
       <h2 className="mt-1 text-xl font-semibold">{cls.batchName}</h2>

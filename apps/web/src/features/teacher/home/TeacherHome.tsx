@@ -19,6 +19,7 @@ interface TodayClass {
   id: string;
   batchName: string;
   startsAt: string;
+  endsAt: string;
   status: string;
   checkinOpen: boolean;
   present: number;

@@ -183,9 +183,14 @@ export function UnassignedScreen() {
           </h1>
           {!selecting && students && (
             <p className="text-xs text-muted-foreground">
-              {list.length === 0
+              {requests.length === 0 && list.length === 0
                 ? 'Nobody is waiting'
-                : `${list.length} student${list.length > 1 ? 's' : ''} signed up and ${list.length > 1 ? 'are' : 'is'} waiting`}
+                : [
+                    requests.length > 0 ? `${requests.length} to approve` : null,
+                    list.length > 0 ? `${list.length} waiting for a batch` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
             </p>
           )}
         </div>

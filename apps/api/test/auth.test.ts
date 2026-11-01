@@ -129,7 +129,7 @@ describe('login', () => {
     const unknownWorkspace = await login(ctx, 'does-not-exist', t.email);
     for (const res of [wrongPassword, unknownEmail, unknownWorkspace]) {
       expect(res.statusCode).toBe(401);
-      expect(res.json().error.message).toBe('Invalid workspace, email or password');
+      expect(res.json().error.message).toBe('Invalid email or password');
     }
   });
 

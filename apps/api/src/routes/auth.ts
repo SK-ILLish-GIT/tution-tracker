@@ -85,7 +85,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/auth/login', limit, async (request, reply) => {
     const body = loginBody.parse(request.body);
-    const generic = unauthorized('Invalid workspace, email or password');
+    const generic = unauthorized('Invalid email or password');
 
     // No tuition named: look at every account with this email and keep the ones this password opens.
     if (!body.slug) {
