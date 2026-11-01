@@ -34,8 +34,17 @@ interface Overview {
 // Every batch as a card, and a nudge for new signups. Search lives in the top bar.
 export function BatchesScreen() {
   const { slug } = useParams<{ slug: string }>();
-  const { request, user } = useAuth();
+  const { request, user, institute } = useAuth();
   const isAdmin = user?.role === 'admin';
+  // Nothing can be created until the platform team has approved the tuition (or while it is read-only).
+  const blocked =
+    institute?.approvalStatus === 'rejected'
+      ? 'This tuition was not approved, so you can’t add batches. Please contact us.'
+      : institute?.approvalStatus === 'pending'
+        ? 'You can add batches once we approve your tuition. Until then, look around.'
+        : institute?.status === 'suspended'
+          ? 'This tuition is read-only right now, so you can’t add batches.'
+          : null;
   const base = `/${slug}/teacher`;
   const [batches, setBatches] = useState<Batch[] | null>(null);
   const [waiting, setWaiting] = useState(0);
@@ -118,12 +127,20 @@ export function BatchesScreen() {
         </Link>
       )}
 
+      {blocked && (
+        <Card role="status" className="p-4 text-sm text-muted-foreground">
+          {blocked}
+        </Card>
+      )}
+
       {batches === null ? (
         <Skeleton className="h-40 w-full rounded-2xl" />
       ) : visible.length === 0 ? (
-        <Card className="p-5 text-sm text-muted-foreground">
-          No batches yet. Tap + to create your first one.
-        </Card>
+        blocked ? null : (
+          <Card className="p-5 text-sm text-muted-foreground">
+            No batches yet. Tap + to create your first one.
+          </Card>
+        )
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {visible.map((b) => (
@@ -192,6 +209,8 @@ export function BatchesScreen() {
       <Button
         size="icon"
         aria-label="Add a batch or student"
+        disabled={!!blocked}
+        title={blocked ?? undefined}
         onClick={() => setAdding(true)}
         className="fixed bottom-20 right-4 z-20 h-14 w-14 rounded-full shadow-lg md:bottom-8 md:right-8"
       >

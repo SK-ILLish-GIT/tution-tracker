@@ -17,7 +17,7 @@ export function AuthField({
   label: string;
   name: string;
   type?: string;
-  hint?: string;
+  hint?: React.ReactNode;
   /** Sits opposite the label, for example "Forgot?". */
   aside?: React.ReactNode;
   required?: boolean;
@@ -25,6 +25,7 @@ export function AuthField({
   minLength?: number;
   defaultValue?: string;
   placeholder?: string;
+  onChange?: React.ChangeEventHandler<HTMLInputElement>;
 }) {
   const id = useId();
   const [shown, setShown] = useState(false);

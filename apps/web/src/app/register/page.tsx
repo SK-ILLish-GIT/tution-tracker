@@ -2,7 +2,7 @@
 
 import { CircleCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthField } from '@/components/auth/AuthField';
 import { AuthError, AuthShell } from '@/components/auth/AuthShell';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,10 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  // Students will open this link, so show it as it is typed.
+  const [slug, setSlug] = useState('');
+  const [host, setHost] = useState('');
+  useEffect(() => setHost(window.location.host), []);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -77,10 +81,20 @@ export default function RegisterPage() {
         <AuthField label="Your name" name="fullName" required autoComplete="name" />
         <AuthField label="Tuition name" name="name" required hint="For example, Sharma Maths Classes." />
         <AuthField
-          label="Workspace name"
+          label="Tuition link"
           name="slug"
           required
-          hint="3–40 lowercase letters, numbers or hyphens. It becomes your students’ sign-up link."
+          autoComplete="off"
+          placeholder="sharma-maths"
+          onChange={(e) => setSlug(e.target.value)}
+          hint={
+            <>
+              3–40 lowercase letters, numbers or hyphens. Students will join at{' '}
+              <span className="break-all font-medium text-foreground">
+                {host || 'your-site'}/{slug.trim().toLowerCase() || 'your-link'}
+              </span>
+            </>
+          }
         />
         <div className="grid grid-cols-2 gap-3">
           <AuthField label="Subject" name="subject" />

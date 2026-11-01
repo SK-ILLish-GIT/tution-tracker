@@ -63,7 +63,8 @@ export async function instituteRoutes(app: FastifyInstance): Promise<void> {
       await client.query('COMMIT');
       return reply.code(201).send({
         institute: { id: instituteId, slug: body.slug, approvalStatus: 'pending' },
-        message: 'Registered. You can sign in once the platform team approves your workspace.',
+        message:
+          'You can sign in now. You can look around, but you can’t create batches until we approve your tuition.',
       });
     } catch (err) {
       await client.query('ROLLBACK').catch(() => undefined);

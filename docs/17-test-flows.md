@@ -258,13 +258,15 @@ An older tuition with 8 batches, 6 teachers and months of history. Tia sees **on
 2. **"Nobody is waiting" above a list of waiting students** (New students page). Header now counts both approvals and students waiting for a batch.
 3. **Sign-in error mentioned a "workspace"** that the form no longer asks for. Now "Invalid email or password".
 
+### Fixed afterwards
+4. The "Thanks for registering" page now says what really happens: "You can sign in now. You can look around, but you can’t create batches until we approve your tuition."
+5. The link-name field is now **Tuition link**, with a live preview of the address students will use (for example `yoursite/green-valley`).
+6. While a tuition awaits approval (or is read-only), the **+** on Batches is disabled and the page explains why, instead of letting the whole form be filled in first.
+
 ### Open, small
-1. The "Thanks for registering" page says sign-in works only after approval; it works straight away. Reword.
-2. The link-name field is labelled "Workspace name"; "Tuition link" would be clearer.
-3. While awaiting approval, the New batch form can be filled completely before the refusal. Explain up front, or disable the button.
-4. No first-day checklist for a new owner (create a batch, invite teachers, share the link, choose a plan).
-5. A solo owner opens in the Admin view and must switch to the Teacher view to take attendance.
-6. The "Today" card on teacher Home keeps a tall empty area under a single class.
+1. No first-day checklist for a new owner (create a batch, invite teachers, share the link, choose a plan).
+2. A solo owner opens in the Admin view and must switch to the Teacher view to take attendance.
+3. The "Today" card on teacher Home keeps a tall empty area under a single class. Left as it is on purpose.
 
 ### Not covered in this pass
 - Declining a request, and a student taking one back (the **Take back** button was seen, not tapped).
