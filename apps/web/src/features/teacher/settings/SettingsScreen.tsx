@@ -282,7 +282,7 @@ export function SettingsScreen() {
       <Card className="p-5">
         <h2 className="font-semibold">Plan and billing</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your slab, this month’s student count, and what you owe the platform.
+          Your plan, this month’s student count, and what you owe the platform.
         </p>
         <Link
           href={`/${slug}/teacher/settings/billing`}

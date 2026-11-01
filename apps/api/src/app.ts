@@ -28,6 +28,7 @@ import { joinRequestRoutes } from './routes/joinRequests.js';
 import { staffRoutes } from './routes/staff.js';
 import { tuitionRoutes } from './routes/tuitions.js';
 import { sessionRoutes } from './routes/sessions.js';
+import { platformAnalyticsRoutes } from './routes/platformAnalytics.js';
 import { platformBillingRoutes } from './routes/platformBilling.js';
 import { platformRoutes } from './routes/platform.js';
 
@@ -134,6 +135,7 @@ export async function buildApp(config: Config, db: Db, deps: Deps = {}): Promise
       await v1.register(staffRoutes);
       await v1.register(platformRoutes);
       await v1.register(platformBillingRoutes);
+      await v1.register(platformAnalyticsRoutes);
     },
     { prefix: '/api/v1' },
   );

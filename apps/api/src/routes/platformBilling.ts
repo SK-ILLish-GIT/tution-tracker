@@ -3,16 +3,18 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   currentSlabs,
+  effectiveSlab,
   generatePlatformInvoices,
   peakActiveStudents,
-  pickSlab,
+  planName,
   restoreClearedWorkspaces,
   suspendOverdueWorkspaces,
+  teachersAt,
   validateSlabs,
 } from '../billing.js';
 import { withTenant } from '../db/pool.js';
 import { badRequest, conflict, notFound } from '../errors.js';
-import { adminOnly, requireRole, tenantGuard } from '../guards.js';
+import { adminOnly, approvedOnly, requireRole, tenantGuard } from '../guards.js';
 
 // Money is in minor units (paise).
 const money = z.number().int().min(0).max(1_000_000_000);
@@ -22,6 +24,9 @@ const slabsBody = z.object({
   slabs: z
     .array(
       z.object({
+        name: z.string().trim().min(1).max(40).default('Standard'),
+        label: z.string().trim().max(30).default(''),
+        maxTeachers: z.number().int().min(1).nullable().default(null),
         minStudents: z.number().int().min(1),
         maxStudents: z.number().int().min(1).nullable(),
         // null = a custom quote; each such workspace then needs its own price
@@ -39,6 +44,9 @@ interface InvoiceRow {
   institute_slug: string;
   period: string;
   active_student_count: number;
+  slab_name: string | null;
+  slab_label: string | null;
+  slab_teachers: number | null;
   slab_min: number | null;
   slab_max: number | null;
   amount: number;
@@ -50,7 +58,7 @@ interface InvoiceRow {
 
 const INVOICE_SELECT = `
   SELECT p.id, p.institute_id, i.name AS institute_name, i.slug AS institute_slug, p.period::text,
-         p.active_student_count, s.min_students AS slab_min, s.max_students AS slab_max,
+         p.active_student_count, s.name AS slab_name, s.label AS slab_label, s.max_teachers AS slab_teachers, s.min_students AS slab_min, s.max_students AS slab_max,
          p.amount, p.status, p.due_date::text,
          coalesce((SELECT sum(pp.amount) FROM platform_payment pp WHERE pp.platform_invoice_id = p.id), 0)::bigint AS paid,
          (p.status = 'due' AND p.due_date < current_date) AS overdue
@@ -63,7 +71,17 @@ const presentInvoice = (r: InvoiceRow) => ({
   institute: { id: r.institute_id, name: r.institute_name, slug: r.institute_slug },
   period: r.period,
   activeStudents: r.active_student_count,
-  slab: r.slab_min === null ? null : { minStudents: r.slab_min, maxStudents: r.slab_max },
+  slab:
+    r.slab_min === null
+      ? null
+      : {
+          name: r.slab_name!,
+          label: r.slab_label ?? '',
+          plan: planName({ name: r.slab_name!, label: r.slab_label ?? '' }),
+          maxTeachers: r.slab_teachers,
+          minStudents: r.slab_min,
+          maxStudents: r.slab_max,
+        },
   amount: r.amount,
   paid: r.paid,
   remaining: r.status === 'void' ? 0 : Math.max(0, r.amount - r.paid),
@@ -79,6 +97,13 @@ const presentInvoice = (r: InvoiceRow) => ({
 export async function platformBillingRoutes(app: FastifyInstance): Promise<void> {
   const admin = { preHandler: requireRole('platform') };
   const pool = app.db.platform;
+  // The platform's own doings show on the Activity page, under the workspace they touched.
+  const audit = (instituteId: string, action: string, after: Record<string, unknown>) =>
+    pool.query(
+      `INSERT INTO audit_log (institute_id, actor_id, entity, entity_id, action, after)
+       VALUES ($1, NULL, 'institute', $1, $2, $3)`,
+      [instituteId, action, JSON.stringify(after)],
+    );
 
   // ───────────── slabs ─────────────
 
@@ -98,8 +123,9 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       );
       for (const s of slabs) {
         await client.query(
-          `INSERT INTO billing_slab (min_students, max_students, monthly_price) VALUES ($1, $2, $3)`,
-          [s.minStudents, s.maxStudents, s.monthlyPrice],
+          `INSERT INTO billing_slab (name, label, max_teachers, min_students, max_students, monthly_price)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [s.name, s.label, s.maxTeachers, s.minStudents, s.maxStudents, s.monthlyPrice],
         );
       }
       await client.query('COMMIT');
@@ -114,21 +140,33 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
 
   // ───────────── per-workspace price ─────────────
 
-  // A negotiated price for one workspace, or null to go back to the slab price.
+  // A negotiated price and/or the plan chosen for one workspace. Null goes back to the plan price,
+  // or to "pick the cheapest that fits".
   app.patch('/platform/institutes/:id/subscription', admin, async (request) => {
     const { id } = idParams.parse(request.params);
-    const { customPriceOverride } = z
-      .object({ customPriceOverride: money.nullable() })
+    const body = z
+      .object({ customPriceOverride: money.nullable().optional(), planName: z.string().trim().min(1).max(80).nullable().optional() })
+      .refine((b) => b.customPriceOverride !== undefined || b.planName !== undefined, 'Nothing to change')
       .parse(request.body);
-    const res = await pool.query(
-      `INSERT INTO institute_subscription (institute_id, custom_price_override)
-       SELECT i.id, $2 FROM institute i WHERE i.id = $1
-       ON CONFLICT (institute_id) DO UPDATE SET custom_price_override = EXCLUDED.custom_price_override
-       RETURNING institute_id`,
-      [id, customPriceOverride],
+    if (body.planName && !(await currentSlabs(pool)).some((s) => planName(s) === body.planName)) {
+      throw notFound('That plan does not exist');
+    }
+    const found = await pool.query(
+      `INSERT INTO institute_subscription (institute_id) SELECT i.id FROM institute i WHERE i.id = $1
+       ON CONFLICT (institute_id) DO NOTHING RETURNING institute_id`,
+      [id],
     );
-    if (!res.rowCount) throw notFound('Workspace not found');
-    return { customPriceOverride };
+    const exists = found.rowCount || (await pool.query('SELECT 1 FROM institute_subscription WHERE institute_id = $1', [id])).rowCount;
+    if (!exists) throw notFound('Workspace not found');
+    if (body.customPriceOverride !== undefined) {
+      await pool.query('UPDATE institute_subscription SET custom_price_override = $2 WHERE institute_id = $1', [id, body.customPriceOverride]);
+      await audit(id, 'platform.price', { by: request.user.sub, customPriceOverride: body.customPriceOverride });
+    }
+    if (body.planName !== undefined) {
+      await pool.query('UPDATE institute_subscription SET plan_name = $2 WHERE institute_id = $1', [id, body.planName]);
+      await audit(id, 'platform.plan', { by: request.user.sub, planName: body.planName });
+    }
+    return { customPriceOverride: body.customPriceOverride, planName: body.planName };
   });
 
   // ───────────── invoices ─────────────
@@ -223,6 +261,9 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
         await client.query("UPDATE platform_invoice SET status = 'paid' WHERE id = $1", [id]);
       }
       await client.query('COMMIT');
+      await audit(inv.institute_id, 'platform.payment', {
+        by: request.user.sub, amount: body.amount, method: body.method, period: inv.period,
+      });
       // Paying the last overdue invoice makes an auto-suspended workspace writable again.
       const restored = await restoreClearedWorkspaces(pool, { instituteId: inv.institute_id });
       const fresh = await pool.query<InvoiceRow>(`${INVOICE_SELECT} WHERE p.id = $1`, [id]);
@@ -240,7 +281,9 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
 
   app.post('/platform/invoices/:id/void', admin, async (request) => {
     const { id } = idParams.parse(request.params);
-    z.object({ reason: z.string().trim().min(1, 'Give a reason').max(300) }).parse(request.body);
+    const { reason } = z
+      .object({ reason: z.string().trim().min(1, 'Give a reason').max(300) })
+      .parse(request.body);
     // Locked like a payment is, so a payment arriving at the same moment cannot land on an invoice
     // that is being cancelled.
     const client = await pool.connect();
@@ -264,6 +307,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
     } finally {
       client.release();
     }
+    await audit(inv.institute_id, 'platform.void', { by: request.user.sub, reason, period: inv.period });
     await restoreClearedWorkspaces(pool, { instituteId: inv.institute_id });
     const fresh = await pool.query<InvoiceRow>(`${INVOICE_SELECT} WHERE p.id = $1`, [id]);
     return { invoice: presentInvoice(fresh.rows[0]!) };
@@ -303,13 +347,19 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
         [tenantId],
       );
       const i = inst.rows[0]!;
-      const sub = await c.query<{ custom_price_override: number | null }>(
-        'SELECT custom_price_override FROM institute_subscription WHERE institute_id = $1',
+      const sub = await c.query<{ custom_price_override: number | null; plan_name: string | null }>(
+        'SELECT custom_price_override, plan_name FROM institute_subscription WHERE institute_id = $1',
         [tenantId],
       );
       const custom = sub.rows[0]?.custom_price_override ?? null;
+      const chosenPlan = sub.rows[0]?.plan_name ?? null;
+      const slabs = await currentSlabs(c);
+      const now = await c.query<{ students: number }>(
+        "SELECT count(DISTINCT student_id)::int AS students FROM enrollment WHERE status = 'active'",
+      );
       const students = await peakActiveStudents(c, tenantId, i.month_start, i.today);
-      const slab = students > 0 ? pickSlab(await currentSlabs(c), students) : undefined;
+      const teachers = await teachersAt(c, tenantId, i.today);
+      const slab = students > 0 ? effectiveSlab(slabs, chosenPlan, students, teachers) : undefined;
       const invoices = await c.query<{
         period: string;
         active_student_count: number;
@@ -324,9 +374,25 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       );
       return {
         billingStartsOn: i.first_billable,
+        chosenPlan,
+        usage: { students: now.rows[0]!.students, teachers },
+        plans: slabs.map((p) => ({
+          plan: planName(p),
+          family: p.name,
+          label: p.label,
+          maxTeachers: p.maxTeachers,
+          maxStudents: p.maxStudents,
+          monthlyPrice: p.monthlyPrice,
+          fits:
+            (p.maxStudents === null || now.rows[0]!.students <= p.maxStudents) &&
+            (p.maxTeachers === null || teachers <= p.maxTeachers),
+        })),
         thisMonth: {
           activeStudents: students,
-          slab: slab ? { minStudents: slab.minStudents, maxStudents: slab.maxStudents } : null,
+          teachers,
+          slab: slab
+            ? { name: slab.name, label: slab.label, plan: planName(slab), maxTeachers: slab.maxTeachers, minStudents: slab.minStudents, maxStudents: slab.maxStudents }
+            : null,
           // What this month will cost if it ended now; null for a custom quote with no price yet.
           estimatedAmount: students === 0 ? 0 : (custom ?? slab?.monthlyPrice ?? null),
           customPrice: custom,
@@ -345,4 +411,38 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       };
     });
   });
+
+  // The tuition's admin picks the plan to be billed on. It must fit who they have today.
+  app.post(
+    '/institute/billing/plan',
+    { preHandler: [tenantGuard, adminOnly, approvedOnly] },
+    async (request) => {
+      const { planName: wanted } = z.object({ planName: z.string().trim().min(1).max(80) }).parse(request.body);
+      const tenantId = request.tenant!.id;
+      const slab = (await currentSlabs(pool)).find((p) => planName(p) === wanted);
+      if (!slab) throw notFound('That plan does not exist');
+      const usage = await withTenant(app.db.app, tenantId, async (c) => ({
+        students: (
+          await c.query<{ n: number }>("SELECT count(DISTINCT student_id)::int AS n FROM enrollment WHERE status = 'active'")
+        ).rows[0]!.n,
+        teachers: await teachersAt(c, tenantId, new Date().toISOString().slice(0, 10)),
+      }));
+      if (
+        (slab.maxStudents !== null && usage.students > slab.maxStudents) ||
+        (slab.maxTeachers !== null && usage.teachers > slab.maxTeachers)
+      ) {
+        throw conflict(
+          'PLAN_TOO_SMALL',
+          `You have ${usage.students} students and ${usage.teachers} teacher${usage.teachers === 1 ? '' : 's'}, which is more than ${wanted} allows.`,
+        );
+      }
+      await pool.query(
+        `INSERT INTO institute_subscription (institute_id, plan_name) VALUES ($1, $2)
+         ON CONFLICT (institute_id) DO UPDATE SET plan_name = EXCLUDED.plan_name`,
+        [tenantId, wanted],
+      );
+      await audit(tenantId, 'platform.plan', { chosenBy: request.user.sub, planName: wanted });
+      return { chosenPlan: wanted };
+    },
+  );
 }

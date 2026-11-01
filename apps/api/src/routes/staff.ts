@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { assertPlanRoom } from '../billing.js';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { adminOnly, approvedOnly, tenantGuard } from '../guards.js';
@@ -81,6 +82,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
     const raw = randomToken();
     const tenantId = request.tenant!.id;
     const row = await withTenant(app.db.app, tenantId, async (c) => {
+      await assertPlanRoom(c, tenantId, { teacher: true, pendingInvites: true });
       const res = await c.query<{ id: string; expires_at: Date }>(
         `INSERT INTO staff_invite (institute_id, token_hash, note, created_by, expires_at)
          VALUES ($1, $2, $3, $4, now() + make_interval(days => $5)) RETURNING id, expires_at`,
@@ -151,6 +153,10 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/me/staff', { preHandler: adminWrite }, async (request) => {
     const { alsoTeaches } = z.object({ alsoTeaches: z.boolean() }).parse(request.body);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
+      if (alsoTeaches) {
+        const me = await c.query<{ also_teaches: boolean }>('SELECT also_teaches FROM app_user WHERE id = $1', [request.user.sub]);
+        if (!me.rows[0]?.also_teaches) await assertPlanRoom(c, request.tenant!.id, { teacher: true });
+      }
       if (!alsoTeaches) {
         const owned = await c.query<{ n: number }>(
           "SELECT count(*)::int AS n FROM batch WHERE owner_teacher_id = $1 AND status = 'active'",
@@ -217,6 +223,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
     const passwordHash = await hashPassword(body.password);
     try {
       const result = await withTenant(app.db.app, inv.institute_id, async (c) => {
+        await assertPlanRoom(c, inv.institute_id, { teacher: true });
         const used = await c.query(
           `UPDATE staff_invite SET used_at = now()
             WHERE id = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()`,

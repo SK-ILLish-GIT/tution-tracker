@@ -2,8 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Field, FormError, formToObject } from '@/components/Field';
-import styles from '@/components/ui.module.css';
+import { AuthField } from '@/components/auth/AuthField';
+import { AuthError, AuthShell } from '@/components/auth/AuthShell';
+import { Button } from '@/components/ui/button';
 import { api, describeError } from '@/lib/api';
 
 export default function PlatformLogin() {
@@ -15,9 +16,10 @@ export default function PlatformLogin() {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    const f = new FormData(e.currentTarget);
     try {
       const res = await api<{ accessToken: string }>('/platform/auth/login', {
-        body: formToObject(e.currentTarget),
+        body: { email: f.get('email'), password: f.get('password') },
       });
       try {
         sessionStorage.setItem('platformToken', res.accessToken);
@@ -34,22 +36,19 @@ export default function PlatformLogin() {
   }
 
   return (
-    <main className={styles.page}>
-      <h1>Platform sign in</h1>
-      <form className={styles.form} onSubmit={onSubmit}>
-        <Field label="Email" name="email" type="email" required autoComplete="username" />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
-          required
-          autoComplete="current-password"
-        />
-        <FormError message={error} />
-        <button className={styles.button} disabled={busy}>
+    <AuthShell
+      tagline="Platform console"
+      title="Platform sign in"
+      subtitle="For the people who run the product, not for a tuition."
+    >
+      <form onSubmit={onSubmit} className="space-y-4">
+        <AuthField label="Email" name="email" type="email" required autoComplete="username" placeholder="you@example.com" />
+        <AuthField label="Password" name="password" type="password" required autoComplete="current-password" />
+        <AuthError message={error} />
+        <Button className="w-full" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+        </Button>
       </form>
-    </main>
+    </AuthShell>
   );
 }

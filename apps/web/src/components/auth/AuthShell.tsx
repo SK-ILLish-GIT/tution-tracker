@@ -6,10 +6,12 @@ import { APP_NAME } from '@/lib/config';
 export function AuthShell({
   title,
   subtitle,
+  tagline = 'Attendance and fees for your tuition',
   children,
   footer,
 }: {
   title?: string;
+  tagline?: string;
   subtitle?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -21,7 +23,7 @@ export function AuthShell({
           <School className="h-6 w-6" aria-hidden />
         </div>
         <div className="mt-2 text-xl font-semibold">{APP_NAME}</div>
-        <p className="text-sm text-muted-foreground">Attendance and fees for your tuition</p>
+        <p className="text-sm text-muted-foreground">{tagline}</p>
       </div>
       <Card className="mt-6 p-5">
         {title && <h1 className="text-lg font-semibold">{title}</h1>}

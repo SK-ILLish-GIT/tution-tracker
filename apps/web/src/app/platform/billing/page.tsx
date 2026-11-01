@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { FormError } from '@/components/Field';
-import styles from '@/components/ui.module.css';
+import { toast } from 'sonner';
+import { Stat } from '@/components/platform/shared';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { describeError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { usePlatformRequest } from '@/lib/platform';
-import { PlatformInvoices } from './PlatformInvoices';
-import { PricesTable } from './PricesTable';
-import { SlabEditor } from './SlabEditor';
+import { InvoicesTab } from './InvoicesTab';
+import { SlabsTab } from './SlabsTab';
 
 interface Summary {
   outstanding: number;
@@ -23,23 +25,20 @@ interface RunResult {
   workspacesRestored: number;
 }
 
-// Billing the teachers: what is owed, the price slabs, custom prices and the invoices.
+// What tuitions owe you: the bills, and the prices they are made from.
 export default function PlatformBilling() {
   const request = usePlatformRequest();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [version, setVersion] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setSummary(await request<Summary>('/platform/billing/summary'));
     } catch (err) {
-      setError(describeError(err));
+      toast.error(describeError(err));
     }
   }, [request]);
-
   useEffect(() => {
     void load();
   }, [load, version]);
@@ -48,60 +47,64 @@ export default function PlatformBilling() {
 
   async function run() {
     setRunning(true);
-    setError(null);
     try {
-      setResult(await request<RunResult>('/platform/billing/run', { body: {} }));
+      const r = await request<RunResult>('/platform/billing/run', { body: {} });
+      const parts = [`${r.invoicesCreated} ${r.invoicesCreated === 1 ? 'bill' : 'bills'} created`];
+      if (r.needPrice.length) parts.push(`${r.needPrice.length} waiting for a price`);
+      if (r.workspacesSuspended) parts.push(`${r.workspacesSuspended} made read-only`);
+      if (r.workspacesRestored) parts.push(`${r.workspacesRestored} restored`);
+      toast.success(parts.join(', '));
       changed();
     } catch (err) {
-      setError(describeError(err));
+      toast.error(describeError(err));
     } finally {
       setRunning(false);
     }
   }
 
   return (
-    <>
-      <div className={styles.row}>
-        <h1>Billing</h1>
-        <button className={styles.secondary} onClick={run} disabled={running}>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Billing</h1>
+        <Button variant="outline" onClick={run} disabled={running}>
           {running ? 'Running…' : 'Run billing now'}
-        </button>
+        </Button>
       </div>
-      <p className={styles.muted}>
-        Teachers are billed on the 1st for the month that just ended, by their peak number of
-        enrolled students. The first month after signing up is free. An invoice more than 30 days
-        overdue makes the workspace read-only until it is paid.
+      <p className="text-sm text-muted-foreground">
+        Tuitions are billed on the 1st for the month that just ended, on the cheapest plan that fits their peak students and
+        teachers. The first month after signing up is free. A bill more than 30 days overdue makes the tuition read-only until it is paid.
       </p>
-      <FormError message={error} />
-      {result && (
-        <p className={styles.success} role="status">
-          {result.invoicesCreated} invoice{result.invoicesCreated === 1 ? '' : 's'} created
-          {result.needPrice.length > 0 ? `, ${result.needPrice.length} waiting for a price` : ''}
-          {result.workspacesSuspended > 0 ? `, ${result.workspacesSuspended} made read-only` : ''}
-          {result.workspacesRestored > 0 ? `, ${result.workspacesRestored} restored` : ''}.
-        </p>
-      )}
 
-      {summary && (
-        <div className={styles.grid}>
-          <div className={styles.statTile}>
-            <div className={styles.hint}>Still to collect</div>
-            <div className={styles.statValue}>{formatMoney(summary.outstanding)}</div>
-          </div>
-          <div className={styles.statTile}>
-            <div className={styles.hint}>Overdue invoices</div>
-            <div className={styles.statValue}>{summary.overdueInvoices}</div>
-          </div>
-          <div className={styles.statTile}>
-            <div className={styles.hint}>Received this month</div>
-            <div className={styles.statValue}>{formatMoney(summary.collectedThisMonth)}</div>
-          </div>
+      {summary === null ? (
+        <div className="grid grid-cols-3 gap-2 md:gap-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-xl" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-2 md:gap-3">
+          <Stat label="To collect" value={formatMoney(summary.outstanding)} />
+          <Stat
+            label="Overdue bills"
+            value={summary.overdueInvoices}
+            tone={summary.overdueInvoices > 0 ? 'bad' : undefined}
+          />
+          <Stat label="Received" value={formatMoney(summary.collectedThisMonth)} sub="this month" />
         </div>
       )}
 
-      <PlatformInvoices refreshKey={version} onChanged={changed} />
-      <PricesTable refreshKey={version} />
-      <SlabEditor onSaved={changed} />
-    </>
+      <Tabs defaultValue="bills">
+        <TabsList className="grid h-auto w-full grid-cols-2">
+          <TabsTrigger value="bills">Bills</TabsTrigger>
+          <TabsTrigger value="prices">Prices</TabsTrigger>
+        </TabsList>
+        <TabsContent value="bills" className="mt-3">
+          <InvoicesTab refreshKey={version} onChanged={changed} />
+        </TabsContent>
+        <TabsContent value="prices" className="mt-3">
+          <SlabsTab refreshKey={version} onSaved={changed} />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 }

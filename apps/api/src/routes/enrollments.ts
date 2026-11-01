@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { approvedOnly, ownerScope, staffOnly, tenantGuard } from '../guards.js';
+import { assertPlanRoom } from '../billing.js';
 import { assertBatch, assertEnrollment } from '../scope.js';
 import { applyCredit, createAdmissionInvoice, generateInvoices } from '../fees.js';
 import { notify } from '../notify.js';
@@ -182,6 +183,7 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
         if (student.rows[0].status !== 'active') {
           throw badRequest('STUDENT_INACTIVE', 'This student is inactive');
         }
+        await assertPlanRoom(c, tenantId, { student: body.studentId });
         // A teacher adds students nobody has put in a batch yet, or their own students to another batch.
         const owner = ownerScope(request);
         if (owner) {
