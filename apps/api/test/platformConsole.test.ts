@@ -160,3 +160,16 @@ describe('platform analytics', () => {
     expect(res.inactiveAfterDays).toBe(30);
   });
 });
+
+describe('public plans', () => {
+  it('lists the plans and prices without signing in', async () => {
+    const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/public/plans' });
+    expect(res.statusCode).toBe(200);
+    const { plans } = res.json();
+    expect(plans.length).toBeGreaterThan(0);
+    expect(plans[0]).toEqual(
+      expect.objectContaining({ plan: expect.any(String), maxStudents: expect.anything(), monthlyPrice: expect.anything() }),
+    );
+    expect(JSON.stringify(plans)).not.toMatch(/institute|email/i);
+  });
+});

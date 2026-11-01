@@ -105,6 +105,18 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       [instituteId, action, JSON.stringify(after)],
     );
 
+  // The plans and their prices, for the public landing page. No sign-in; nothing private in it.
+  app.get('/public/plans', async () => ({
+    plans: (await currentSlabs(pool)).map((p) => ({
+      plan: planName(p),
+      family: p.name,
+      label: p.label,
+      maxTeachers: p.maxTeachers,
+      maxStudents: p.maxStudents,
+      monthlyPrice: p.monthlyPrice,
+    })),
+  }));
+
   // ───────────── slabs ─────────────
 
   app.get('/platform/slabs', admin, async () => ({ slabs: await currentSlabs(pool) }));
