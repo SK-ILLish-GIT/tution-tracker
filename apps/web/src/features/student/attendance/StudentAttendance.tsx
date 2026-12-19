@@ -160,19 +160,39 @@ function Trend({ entries, warnBelow }: { entries: Entry[]; warnBelow: number }) 
 }
 
 // One month, a square per day. Tap a day to see what happened.
-function Calendar({ entries }: { entries: Entry[] }) {
+function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
+  const { request } = useAuth();
   const todayIso = new Date().toLocaleDateString('en-CA');
   const [month, setMonth] = useState(todayIso.slice(0, 7));
   const [picked, setPicked] = useState<string | null>(null);
+  const [older, setOlder] = useState<{ month: string; entries: Entry[] | null }>();
+  const needsHistory = month < lastMonths(6)[0]!;
+  useEffect(() => {
+    if (!needsHistory) return;
+    let current = true;
+    request<Pick<Data, 'history'>>(`/me/attendance?month=${month}`)
+      .then(({ history }) => {
+        if (current) setOlder({ month, entries: history });
+      })
+      .catch(() => {
+        if (current) setOlder({ month, entries: null });
+      });
+    return () => {
+      current = false;
+    };
+  }, [month, needsHistory, request]);
+  const history = needsHistory ? (older?.month === month ? older.entries : undefined) : entries;
   const [y, m] = month.split('-').map(Number) as [number, number];
   const first = new Date(y, m - 1, 1);
   const lead = (first.getDay() + 6) % 7; // Monday first
   const count = new Date(y, m, 0).getDate();
   const byDay = useMemo(() => {
     const map = new Map<string, Entry[]>();
-    for (const e of entries) map.set(e.day, [...(map.get(e.day) ?? []), e]);
+    for (const e of history ?? []) {
+      if (batch === 'all' || e.batchId === batch) map.set(e.day, [...(map.get(e.day) ?? []), e]);
+    }
     return map;
-  }, [entries]);
+  }, [history, batch]);
   const shift = (n: number) => {
     const d = new Date(y, m - 1 + n, 1);
     setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
@@ -209,37 +229,43 @@ function Calendar({ entries }: { entries: Entry[] }) {
           <span key={i}>{d}</span>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-7 gap-1.5">
-        {Array.from({ length: lead }, (_, i) => (
-          <span key={`l${i}`} />
-        ))}
-        {Array.from({ length: count }, (_, i) => {
-          const day = `${month}-${String(i + 1).padStart(2, '0')}`;
-          const list = byDay.get(day);
-          const r = list ? resultOf(list) : null;
-          return (
-            <button
-              key={day}
-              type="button"
-              disabled={!list}
-              onClick={() => setPicked(picked === day ? null : day)}
-              aria-label={`${day}${r ? `, ${r}` : ', no class'}`}
-              aria-pressed={picked === day}
-              className={cn(
-                'flex aspect-square items-center justify-center rounded-lg text-xs',
-                r === 'present' && 'bg-success text-primary-foreground',
-                r === 'absent' && 'bg-destructive text-destructive-foreground',
-                r === 'cancelled' && 'bg-muted-foreground/40 text-foreground',
-                !r && 'text-muted-foreground',
-                day === todayIso && !r && 'ring-1 ring-primary',
-                picked === day && 'ring-2 ring-foreground',
-              )}
-            >
-              {i + 1}
-            </button>
-          );
-        })}
-      </div>
+      {history === undefined ? (
+        <Skeleton className="mt-1 h-48" />
+      ) : history === null ? (
+        <p role="alert">Could not load attendance for this month.</p>
+      ) : (
+        <div className="mt-1 grid grid-cols-7 gap-1.5">
+          {Array.from({ length: lead }, (_, i) => (
+            <span key={`l${i}`} />
+          ))}
+          {Array.from({ length: count }, (_, i) => {
+            const day = `${month}-${String(i + 1).padStart(2, '0')}`;
+            const list = byDay.get(day);
+            const r = list ? resultOf(list) : null;
+            return (
+              <button
+                key={day}
+                type="button"
+                disabled={!list}
+                onClick={() => setPicked(picked === day ? null : day)}
+                aria-label={`${day}${r ? `, ${r}` : ', no class'}`}
+                aria-pressed={picked === day}
+                className={cn(
+                  'flex aspect-square items-center justify-center rounded-lg text-xs',
+                  r === 'present' && 'bg-success text-primary-foreground',
+                  r === 'absent' && 'bg-destructive text-destructive-foreground',
+                  r === 'cancelled' && 'bg-muted-foreground/40 text-foreground',
+                  !r && 'text-muted-foreground',
+                  day === todayIso && !r && 'ring-1 ring-primary',
+                  picked === day && 'ring-2 ring-foreground',
+                )}
+              >
+                {i + 1}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-success" /> Present
@@ -370,7 +396,7 @@ export function StudentAttendance() {
           </Card>
 
           <Trend entries={view.entries} warnBelow={data.warnBelow} />
-          <Calendar entries={view.entries} />
+          <Calendar entries={view.entries} batch={batch} />
 
           <section aria-labelledby="recent-h" className="space-y-2">
             <h2 id="recent-h" className="font-medium">

@@ -115,7 +115,7 @@ Web on http://localhost:3000, API on http://localhost:4000. The web app proxies 
 - Teachers register at `/register`, super-admin signs in at `/platform/login`.
 - After approval, students sign up at `/<workspace-name>`.
 
-**Demo data:** `ops/seed-demo-sharma.sql` fills a local `sharma-maths` workspace with more batches, students, five months of attendance, invoices, payments and upcoming classes (run once).
+**Local demo:** After migrations, run `pnpm --filter @attendance/api demo:seed`. This creates an approved `flow-test` workspace with teachers, students, batches, attendance and fees. Running it again skips the existing demo. Sign in at `/login` with `admin@flowtest.test` or `meena.iyer@flowtest.example.com` (Institute), or `aarav.sharma@flowtest.example.com` (Student). The script prints the shared demo password.
 
 ## Checks
 

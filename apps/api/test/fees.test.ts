@@ -88,6 +88,28 @@ const claim = (token: string, invoiceId: string, over: object = {}) =>
     ...over,
   });
 
+describe('invoice browsing', () => {
+  it('searches across pages, breaks ties by id and counts days in the tuition timezone', async () => {
+    const { batchId, student, enrollmentId } = await setup({ admissionFee: 5000 });
+    await ctx.db.platform.query('UPDATE batch SET name = $1 WHERE id = $2', ['Algebra 100%', batchId]);
+    await ctx.db.platform.query('UPDATE app_user SET full_name = $1 WHERE id = $2', ['Rina Sample', student.id]);
+    await ctx.db.platform.query(
+      'UPDATE invoice SET due_date = $1::date - 1 WHERE enrollment_id = $2',
+      [todayIst(), enrollmentId],
+    );
+    const first = (await call('GET', '/invoices?q=rINA%20sample&pageSize=1', teacher.token)).json();
+    const second = (await call('GET', '/invoices?q=100%25&pageSize=1&page=2', teacher.token)).json();
+    expect(first.total).toBe(2);
+    expect(second.total).toBe(2);
+    expect(first.invoices[0].id).not.toBe(second.invoices[0].id);
+    expect(first.invoices[0]).toMatchObject({ overdue: true, daysUntilDue: -1 });
+    const paid = await call('GET', '/invoices?q=algebra&status=paid', teacher.token);
+    expect(paid.json().total).toBe(0);
+    const open = await call('GET', `/invoices?status=open&studentId=${student.id}`, teacher.token);
+    expect(open.json().total).toBe(2);
+  });
+});
+
 describe('issuing invoices', () => {
   it("issues this month's invoice when a student is enrolled, due on the 5th", async () => {
     const { student } = await setup();

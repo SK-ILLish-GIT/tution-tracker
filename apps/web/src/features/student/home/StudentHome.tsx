@@ -38,6 +38,7 @@ interface Invoice {
   amountDue: number;
   remaining: number;
   dueDate: string;
+  daysUntilDue: number;
   status: string;
   overdue: boolean;
   pendingClaim: { id: string } | null;
@@ -224,9 +225,7 @@ export function StudentHome({ name }: { name: string }) {
   const next = [...open$].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
   const owed = open$.reduce((n, i) => n + i.remaining, 0);
   const overdue = open$.some((i) => i.overdue);
-  const daysLeft = next
-    ? Math.round((new Date(`${next.dueDate}T00:00:00`).getTime() - now) / 86400000)
-    : 99;
+  const daysLeft = next?.daysUntilDue ?? 99;
   const waiting = open$.some((i) => i.pendingClaim);
   const tone = overdue
     ? 'bg-destructive/10 text-destructive'

@@ -2,6 +2,14 @@ import type pg from 'pg';
 
 export const HORIZON_DAYS = 30;
 
+// Eligibility follows the class day in the tuition's timezone, not today's roster.
+// A withdrawal/transfer ends membership that day; keep marks already taken that day.
+export const enrolledForSession = `
+  e.batch_id = s.batch_id AND e.joined_on <= (s.starts_at AT TIME ZONE i.timezone)::date
+  AND (e.left_on IS NULL OR e.left_on > (s.starts_at AT TIME ZONE i.timezone)::date
+       OR (e.left_on = (s.starts_at AT TIME ZONE i.timezone)::date AND EXISTS (
+         SELECT 1 FROM attendance mark WHERE mark.session_id = s.id AND mark.enrollment_id = e.id)))`;
+
 interface Scope {
   instituteId?: string;
   batchId?: string;

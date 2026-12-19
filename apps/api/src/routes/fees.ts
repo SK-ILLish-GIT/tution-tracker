@@ -34,6 +34,7 @@ const INVOICE_SELECT = `
          u.id AS student_id, u.full_name AS student_name, u.phone AS student_phone,
          b.id AS batch_id, b.name AS batch_name,
          coalesce((SELECT sum(p.amount) FROM payment p WHERE p.invoice_id = inv.id), 0)::bigint AS paid,
+         inv.due_date - (now() AT TIME ZONE i.timezone)::date AS days_until_due,
          (inv.due_date < (now() AT TIME ZONE i.timezone)::date
             AND inv.status IN ('due', 'partially_paid', 'pending_approval')) AS overdue
     FROM invoice inv
@@ -57,6 +58,7 @@ interface InvoiceRow {
   batch_id: string;
   batch_name: string;
   paid: number;
+  days_until_due: number;
   overdue: boolean;
 }
 
@@ -68,6 +70,7 @@ const presentInvoice = (r: InvoiceRow) => ({
   paid: r.paid,
   remaining: r.status === 'void' ? 0 : Math.max(0, r.amount_due - r.paid),
   dueDate: r.due_date,
+  daysUntilDue: r.days_until_due,
   status: r.status,
   overdue: r.overdue,
   enrollmentId: r.enrollment_id,
@@ -388,8 +391,9 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     const q = z
       .object({
         status: z
-          .enum(['due', 'pending_approval', 'partially_paid', 'paid', 'void', 'overdue'])
+          .enum(['due', 'pending_approval', 'partially_paid', 'paid', 'void', 'overdue', 'open'])
           .optional(),
+        q: z.string().trim().max(120).optional(),
         batchId: z.string().uuid().optional(),
         studentId: z.string().uuid().optional(),
         month: month.optional(),
@@ -399,18 +403,22 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       })
       .parse(request.query);
     const result = await withTenant(app.db.app, request.tenant!.id, async (c) => {
-      const where = `WHERE ($1::text IS NULL OR ($1 = 'overdue' AND inv.status IN ('due','partially_paid','pending_approval')
-                          AND inv.due_date < (now() AT TIME ZONE i.timezone)::date) OR inv.status = $1)
+      const where = `WHERE ($1::text IS NULL OR inv.status = $1 OR
+                         (inv.status IN ('due','partially_paid','pending_approval') AND
+                          ($1 = 'open' OR ($1 = 'overdue' AND inv.due_date < (now() AT TIME ZONE i.timezone)::date))))
                        AND ($2::uuid IS NULL OR b.id = $2)
                        AND ($3::uuid IS NULL OR u.id = $3)
                        AND ($4::text IS NULL OR to_char(inv.period, 'YYYY-MM') = $4)
-                       AND ($5::uuid IS NULL OR b.owner_teacher_id = $5)`;
+                       AND ($5::uuid IS NULL OR b.owner_teacher_id = $5)
+                       AND ($6::text IS NULL OR strpos(lower(u.full_name), lower($6)) > 0
+                            OR strpos(lower(b.name), lower($6)) > 0)`;
       const params = [
         q.status ?? null,
         q.batchId ?? null,
         q.studentId ?? null,
         q.month ?? null,
         ownerScope(request),
+        q.q || null,
       ];
       const total = await c.query<{ n: number }>(
         `SELECT count(*) AS n FROM invoice inv JOIN enrollment e ON e.id = inv.enrollment_id
@@ -422,7 +430,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       const csv = q.format === 'csv';
       const { rows } = await c.query<InvoiceRow>(
         `${INVOICE_SELECT} ${where}
-          ORDER BY inv.due_date DESC, u.full_name LIMIT $6 OFFSET $7`,
+          ORDER BY inv.due_date DESC, u.full_name, inv.id LIMIT $7 OFFSET $8`,
         [...params, csv ? 5000 : q.pageSize, csv ? 0 : (q.page - 1) * q.pageSize],
       );
       return {

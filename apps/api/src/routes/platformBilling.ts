@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   currentSlabs,
+  currentStudentCount,
   effectiveSlab,
   generatePlatformInvoices,
   peakActiveStudents,
@@ -366,9 +367,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       const custom = sub.rows[0]?.custom_price_override ?? null;
       const chosenPlan = sub.rows[0]?.plan_name ?? null;
       const slabs = await currentSlabs(c);
-      const now = await c.query<{ students: number }>(
-        "SELECT count(DISTINCT student_id)::int AS students FROM enrollment WHERE status = 'active'",
-      );
+      const currentStudents = await currentStudentCount(c, tenantId);
       const students = await peakActiveStudents(c, tenantId, i.month_start, i.today);
       const teachers = await teachersAt(c, tenantId, i.today);
       const slab = students > 0 ? effectiveSlab(slabs, chosenPlan, students, teachers) : undefined;
@@ -387,7 +386,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       return {
         billingStartsOn: i.first_billable,
         chosenPlan,
-        usage: { students: now.rows[0]!.students, teachers },
+        usage: { students: currentStudents, teachers },
         plans: slabs.map((p) => ({
           plan: planName(p),
           family: p.name,
@@ -396,7 +395,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
           maxStudents: p.maxStudents,
           monthlyPrice: p.monthlyPrice,
           fits:
-            (p.maxStudents === null || now.rows[0]!.students <= p.maxStudents) &&
+            (p.maxStudents === null || currentStudents <= p.maxStudents) &&
             (p.maxTeachers === null || teachers <= p.maxTeachers),
         })),
         thisMonth: {
@@ -434,9 +433,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       const slab = (await currentSlabs(pool)).find((p) => planName(p) === wanted);
       if (!slab) throw notFound('That plan does not exist');
       const usage = await withTenant(app.db.app, tenantId, async (c) => ({
-        students: (
-          await c.query<{ n: number }>("SELECT count(DISTINCT student_id)::int AS n FROM enrollment WHERE status = 'active'")
-        ).rows[0]!.n,
+        students: await currentStudentCount(c, tenantId),
         teachers: await teachersAt(c, tenantId, new Date().toISOString().slice(0, 10)),
       }));
       if (

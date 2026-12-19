@@ -32,6 +32,7 @@ export interface Invoice {
   paid: number;
   remaining: number;
   dueDate: string;
+  daysUntilDue: number;
   status: string;
   overdue: boolean;
   student: { id: string; fullName: string };
@@ -118,13 +119,7 @@ export function InvoiceSheet({
 
   const inv = data?.invoice;
   const open = inv && inv.status !== 'paid' && inv.status !== 'void';
-  const daysLate =
-    inv && inv.overdue
-      ? Math.max(
-          1,
-          Math.round((Date.now() - new Date(`${inv.dueDate}T00:00:00`).getTime()) / 86400000),
-        )
-      : 0;
+  const daysLate = inv?.overdue ? -inv.daysUntilDue : 0;
 
   return (
     <Sheet open={invoiceId !== null} onOpenChange={(v) => !v && onClose()}>

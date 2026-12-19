@@ -155,6 +155,18 @@ export async function planLimits(
   return slab ? { plan: chosen, maxStudents: slab.maxStudents, maxTeachers: slab.maxTeachers } : null;
 }
 
+// Archived enrollments remain for historical billing, but no longer occupy seats.
+export async function currentStudentCount(client: pg.PoolClient, instituteId: string, except?: string) {
+  const { rows } = await client.query<{ n: number }>(
+    `SELECT count(DISTINCT e.student_id)::int AS n
+       FROM enrollment e JOIN batch b ON b.id = e.batch_id
+      WHERE e.institute_id = $1 AND e.status = 'active' AND b.status = 'active'
+        AND e.student_id IS DISTINCT FROM $2::uuid`,
+    [instituteId, except ?? null],
+  );
+  return rows[0]!.n;
+}
+
 /**
  * Throws when adding one more student (or teacher) would go past the plan the workspace chose.
  * A workspace that has not chosen a plan has no limit. Run inside the workspace's own transaction.
@@ -168,12 +180,8 @@ export async function assertPlanRoom(
   if (!limits) return;
   if ('student' in add) {
     if (limits.maxStudents === null) return;
-    const { rows } = await client.query<{ n: number }>(
-      `SELECT count(DISTINCT student_id)::int AS n FROM enrollment
-        WHERE status = 'active' AND student_id <> $1`,
-      [add.student],
-    );
-    if (rows[0]!.n + 1 > limits.maxStudents) {
+    const others = await currentStudentCount(client, instituteId, add.student);
+    if (others + 1 > limits.maxStudents) {
       throw conflict(
         'PLAN_LIMIT',
         `Your ${limits.plan} plan allows ${limits.maxStudents} students. Choose a bigger plan in Settings, Billing, to add more.`,

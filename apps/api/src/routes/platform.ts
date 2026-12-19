@@ -78,8 +78,8 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
               (SELECT count(*)::int FROM app_user u WHERE u.institute_id = i.id AND u.status = 'active'
                   AND (u.role = 'teacher' OR (u.role = 'admin' AND u.also_teaches))) AS teachers,
               (SELECT count(*)::int FROM batch b WHERE b.institute_id = i.id) AS batches,
-              (SELECT count(DISTINCT e.student_id)::int FROM enrollment e
-                WHERE e.institute_id = i.id AND e.status = 'active') AS "activeStudents",
+              (SELECT count(DISTINCT e.student_id)::int FROM enrollment e JOIN batch b ON b.id = e.batch_id
+                WHERE e.institute_id = i.id AND e.status = 'active' AND b.status = 'active') AS "activeStudents",
               sub.custom_price_override AS "customPrice", sub.plan_name AS "planName",
               (SELECT u.full_name FROM app_user u WHERE u.institute_id = i.id AND u.role = 'admin'
                 ORDER BY u.created_at LIMIT 1) AS "ownerName",

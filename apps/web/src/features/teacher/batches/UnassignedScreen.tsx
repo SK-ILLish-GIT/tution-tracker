@@ -16,7 +16,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { describeError } from '@/lib/api';
+import { allPages, describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatMoney, scheduleText, type ScheduleRule } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -80,14 +80,19 @@ export function UnassignedScreen() {
   const load = useCallback(async () => {
     try {
       const [s, b, r] = await Promise.all([
-        request<{ students: Student[] }>('/students?unassigned=true&pageSize=100'),
+        allPages(async (page) => {
+          const { students, total } = await request<{ students: Student[]; total: number }>(
+            `/students?unassigned=true&pageSize=100&page=${page}`,
+          );
+          return { items: students, total };
+        }),
         request<{ batches: Batch[] }>('/batches?status=active'),
         isAdmin
           ? request<{ requests: JoinRequest[] }>('/join-requests')
           : Promise.resolve({ requests: [] as JoinRequest[] }),
       ]);
       setRequests(r.requests);
-      setStudents([...s.students].sort((a, b2) => b2.createdAt.localeCompare(a.createdAt)));
+      setStudents(s.sort((a, b2) => b2.createdAt.localeCompare(a.createdAt)));
       setBatches(b.batches);
     } catch (err) {
       toast.error(describeError(err));

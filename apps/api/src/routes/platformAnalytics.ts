@@ -22,7 +22,9 @@ export async function platformAnalyticsRoutes(app: FastifyInstance): Promise<voi
       await pool.query<{ n: number }>(
         `SELECT count(DISTINCT e.student_id)::int AS n
            FROM enrollment e JOIN institute i ON i.id = e.institute_id
+           JOIN batch b ON b.id = e.batch_id
           WHERE i.approval_status = 'approved' AND e.joined_on <= $1::date
+            AND (b.archived_on IS NULL OR b.archived_on > $1::date)
             AND (e.left_on IS NULL OR e.left_on > $1::date)
             AND (e.status = 'active' OR e.left_on IS NOT NULL)`,
         [day],
@@ -91,7 +93,9 @@ export async function platformAnalyticsRoutes(app: FastifyInstance): Promise<voi
                     AND i.created_at::date <= least((m.month + interval '1 month')::date - 1, current_date)) AS tuitions,
                 (SELECT count(DISTINCT e.student_id)::int FROM enrollment e
                    JOIN institute i ON i.id = e.institute_id
+                   JOIN batch b ON b.id = e.batch_id
                   WHERE i.approval_status = 'approved'
+                    AND (b.archived_on IS NULL OR b.archived_on > least((m.month + interval '1 month')::date - 1, current_date))
                     AND e.joined_on <= least((m.month + interval '1 month')::date - 1, current_date)
                     AND (e.left_on IS NULL OR e.left_on > least((m.month + interval '1 month')::date - 1, current_date))
                     AND (e.status = 'active' OR e.left_on IS NOT NULL)) AS students
@@ -119,8 +123,8 @@ export async function platformAnalyticsRoutes(app: FastifyInstance): Promise<voi
         planName: string | null;
       }>(
         `SELECT i.id, i.name, i.slug,
-                (SELECT count(DISTINCT e.student_id)::int FROM enrollment e
-                  WHERE e.institute_id = i.id AND e.status = 'active') AS students,
+                (SELECT count(DISTINCT e.student_id)::int FROM enrollment e JOIN batch b ON b.id = e.batch_id
+                  WHERE e.institute_id = i.id AND e.status = 'active' AND b.status = 'active') AS students,
                 (SELECT count(*)::int FROM app_user u WHERE u.institute_id = i.id AND u.status = 'active'
                     AND (u.role = 'teacher' OR (u.role = 'admin' AND u.also_teaches))) AS teachers,
                 sub.custom_price_override AS "customPrice", sub.plan_name AS "planName"
@@ -177,8 +181,8 @@ export async function platformAnalyticsRoutes(app: FastifyInstance): Promise<voi
       await pool.query<{ id: string; name: string; slug: string; lastMarked: string | null; students: number }>(
         `SELECT i.id, i.name, i.slug,
                 (SELECT max(a.marked_at) FROM attendance a WHERE a.institute_id = i.id) AS "lastMarked",
-                (SELECT count(DISTINCT e.student_id)::int FROM enrollment e
-                  WHERE e.institute_id = i.id AND e.status = 'active') AS students
+                (SELECT count(DISTINCT e.student_id)::int FROM enrollment e JOIN batch b ON b.id = e.batch_id
+                  WHERE e.institute_id = i.id AND e.status = 'active' AND b.status = 'active') AS students
            FROM institute i
           WHERE i.approval_status = 'approved' AND i.status = 'active' AND i.closed_at IS NULL
             AND i.created_at < now() - interval '14 days'
