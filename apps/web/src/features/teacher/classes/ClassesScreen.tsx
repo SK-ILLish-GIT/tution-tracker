@@ -1,5 +1,6 @@
 'use client';
 
+import { addDays, clock, dateKey, dayLabel, weekOf } from '@/lib/dates';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -27,35 +28,23 @@ interface Item {
   awaiting: number;
 }
 
-const iso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const parse = (s: string) => new Date(`${s}T12:00:00`);
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const clock = (s: string) =>
-  new Date(s).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-
-function weekOf(d: Date): Date[] {
-  const monday = new Date(d);
-  monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return Array.from({ length: 7 }, (_, i) => {
-    const x = new Date(monday);
-    x.setDate(monday.getDate() + i);
-    return x;
-  });
-}
 
 // A week at a glance: pick a day to see its classes.
 export function ClassesScreen() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
   const params = useSearchParams();
-  const { request } = useAuth();
-  const todayIso = iso(new Date());
+  const { request, timeZone } = useAuth();
+  const todayIso = dateKey(timeZone);
   const raw = params.get('date');
-  const selected = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : todayIso;
-  const days = weekOf(parse(selected));
-  const from = iso(days[0]!);
-  const to = iso(days[6]!);
+  const selected =
+    raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) && Number.isFinite(Date.parse(raw)) && addDays(raw, 0) === raw
+      ? raw
+      : todayIso;
+  const days = weekOf(selected);
+  const from = days[0]!;
+  const to = days[6]!;
 
   const [items, setItems] = useState<Item[] | null>(null);
   const [holidays, setHolidays] = useState<
@@ -86,11 +75,7 @@ export function ClassesScreen() {
   }
 
   const go = (date: string) => router.push(`/${slug}/teacher/classes?date=${date}`);
-  const shift = (n: number) => {
-    const d = parse(selected);
-    d.setDate(d.getDate() + n);
-    go(iso(d));
-  };
+  const shift = (n: number) => go(addDays(selected, n));
   const dayItems = (items ?? []).filter((i) => i.day === selected);
 
   return (
@@ -111,8 +96,8 @@ export function ClassesScreen() {
       </div>
 
       <ol className="flex gap-1" aria-label="Week">
-        {days.map((d) => {
-          const key = iso(d);
+        {days.map((key) => {
+          const d = new Date(key);
           const count = (items ?? []).filter(
             (i) => i.day === key && i.status !== 'cancelled',
           ).length;
@@ -127,8 +112,8 @@ export function ClassesScreen() {
                   key === todayIso && 'ring-1 ring-primary',
                 )}
               >
-                <span>{LETTERS[d.getDay()]}</span>
-                <span className="text-sm font-semibold text-foreground">{d.getDate()}</span>
+                <span>{LETTERS[d.getUTCDay()]}</span>
+                <span className="text-sm font-semibold text-foreground">{d.getUTCDate()}</span>
                 <span className="text-[10px]">
                   {items === null
                     ? ' '
@@ -143,11 +128,7 @@ export function ClassesScreen() {
       </ol>
 
       <h2 className="font-semibold">
-        {parse(selected).toLocaleDateString('en-IN', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-        })}
+        {dayLabel(selected)}
       </h2>
       {holidays
         .filter((h) => h.date === selected)
@@ -194,7 +175,7 @@ export function ClassesScreen() {
                       : 'bg-card text-foreground hover:bg-accent',
                   )}
                 >
-                  <div className="w-20 text-sm font-medium">{clock(s.startsAt)}</div>
+                  <div className="w-20 text-sm font-medium">{clock(s.startsAt, timeZone)}</div>
                   <div className="min-w-0 flex-1">
                     <div
                       className={cn(

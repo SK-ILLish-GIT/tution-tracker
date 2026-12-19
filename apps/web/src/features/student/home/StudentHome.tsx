@@ -1,5 +1,6 @@
 'use client';
 
+import { clock, weekdayTime } from '@/lib/dates';
 import { Check, MessageCircle, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -44,10 +45,8 @@ interface Invoice {
   pendingClaim: { id: string } | null;
 }
 
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const shortDate = (d: string) =>
-  new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  new Date(d).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 const digits = (p: string) => p.replace(/\D/g, '');
 
 function countdown(iso: string, now: number): string {
@@ -71,7 +70,7 @@ function Hero({
   laterText: string | null;
   onCheckedIn: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const now = Date.now();
@@ -137,7 +136,7 @@ function Hero({
         </div>
         <div>
           <div className="text-xl font-semibold">{upcoming.batchName}</div>
-          <div className="text-sm opacity-90">{clock(upcoming.startsAt)}</div>
+          <div className="text-sm opacity-90">{clock(upcoming.startsAt, timeZone)}</div>
         </div>
         <div className="text-xs opacity-90">
           The code boxes appear here when your teacher starts check-in.
@@ -168,7 +167,7 @@ function Hero({
 // who to call.
 export function StudentHome({ name }: { name: string }) {
   const { slug } = useParams<{ slug: string }>();
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const base = `/${slug}/student`;
   const { batches, nextClass } = useBatches();
   const [today, setToday] = useState<TodayClass[] | null>(null);
@@ -212,7 +211,7 @@ export function StudentHome({ name }: { name: string }) {
     .sort((a, b) => a[1].localeCompare(b[1]))[0];
   const laterText =
     !live && !upcoming && later
-      ? `Next: ${batches?.find((b) => b.id === later[0])?.name ?? 'class'}, ${new Date(later[1]).toLocaleString('en-IN', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`
+      ? `Next: ${batches?.find((b) => b.id === later[0])?.name ?? 'class'}, ${weekdayTime(later[1], timeZone, 'long')}`
       : null;
 
   const held = (att?.batches ?? []).reduce((n, b) => n + b.held, 0);
@@ -241,6 +240,7 @@ export function StudentHome({ name }: { name: string }) {
       <header>
         <p className="text-sm text-muted-foreground">
           {new Date().toLocaleDateString('en-IN', {
+            timeZone,
             weekday: 'long',
             day: 'numeric',
             month: 'long',
@@ -334,7 +334,7 @@ export function StudentHome({ name }: { name: string }) {
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
                     {nextClass[b.id]
-                      ? `Next: ${new Date(nextClass[b.id]!).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+                      ? `Next: ${weekdayTime(nextClass[b.id]!, timeZone)}`
                       : 'No upcoming class'}
                   </div>
                   {phone && (

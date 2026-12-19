@@ -1,5 +1,6 @@
 'use client';
 
+import { clock, dateKey, dayLabel, weekdayTime } from '@/lib/dates';
 import { AlertCircle, ChevronRight, ClipboardList, Receipt } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -36,9 +37,9 @@ interface Unmarked {
 
 export function TeacherHome({ name }: { name: string }) {
   const { slug } = useParams<{ slug: string }>();
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const { batches, nextClass, error: batchError } = useBatches();
-  const todayIso = new Date().toLocaleDateString('en-CA');
+  const todayIso = dateKey(timeZone);
   const [selected, setSelected] = useState(todayIso);
   const [otherDay, setOtherDay] = useState<TodayClass[] | null>(null);
   const [today, setToday] = useState<TodayClass[] | null>(null);
@@ -107,6 +108,7 @@ export function TeacherHome({ name }: { name: string }) {
   const base = `/${slug}/teacher`;
   const now = Date.now();
   const todayDate = new Date(now);
+  const hour = Number(todayDate.toLocaleString('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }));
   const list = selected === todayIso ? today : otherDay;
   const hero = today?.find((s) => s.status === 'scheduled') ?? null;
   const classWeekdays = new Set((batches ?? []).flatMap((b) => b.schedule.map((r) => r.weekday)));
@@ -155,15 +157,16 @@ export function TeacherHome({ name }: { name: string }) {
       <header>
         <p className="text-sm text-muted-foreground">
           {todayDate.toLocaleDateString('en-IN', {
+            timeZone,
             weekday: 'long',
             day: 'numeric',
             month: 'long',
           })}
         </p>
         <h1 className="text-2xl font-semibold">
-          {todayDate.getHours() < 12
+          {hour < 12
             ? 'Good morning'
-            : todayDate.getHours() < 17
+            : hour < 17
               ? 'Good afternoon'
               : 'Good evening'}
           , {name}
@@ -173,7 +176,7 @@ export function TeacherHome({ name }: { name: string }) {
 
       <WeekStrip
         classWeekdays={classWeekdays}
-        today={todayDate}
+        today={todayIso}
         selected={selected}
         onSelect={setSelected}
       />
@@ -204,11 +207,7 @@ export function TeacherHome({ name }: { name: string }) {
             {nextLater && laterBatch && (
               <p className="mt-1 text-sm text-muted-foreground">
                 Next up: {laterBatch.name},{' '}
-                {new Date(nextLater[1]).toLocaleString('en-IN', {
-                  weekday: 'long',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
+                {weekdayTime(nextLater[1], timeZone, 'long')}
               </p>
             )}
           </Card>
@@ -220,11 +219,7 @@ export function TeacherHome({ name }: { name: string }) {
           <h2 id="today-heading" className="mb-2 font-semibold">
             {selected === todayIso
               ? 'Today'
-              : new Date(`${selected}T12:00:00`).toLocaleDateString('en-IN', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
+              : dayLabel(selected)}
           </h2>
           <div className="h-[10.5rem] overflow-y-auto rounded-xl border bg-card p-1">
             {list === null ? (
@@ -261,10 +256,7 @@ export function TeacherHome({ name }: { name: string }) {
                             cancelled && 'text-muted-foreground line-through',
                           )}
                         >
-                          {new Date(s.startsAt).toLocaleTimeString('en-IN', {
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}{' '}
+                          {clock(s.startsAt, timeZone)}{' '}
                           · {s.batchName}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -356,7 +348,7 @@ export function TeacherHome({ name }: { name: string }) {
                   </div>
                   <div className="mt-2 text-xs text-muted-foreground">
                     {nextClass[b.id]
-                      ? `Next: ${new Date(nextClass[b.id]!).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+                      ? `Next: ${weekdayTime(nextClass[b.id]!, timeZone)}`
                       : 'No upcoming class'}
                   </div>
                 </Link>

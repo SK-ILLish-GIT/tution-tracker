@@ -24,9 +24,6 @@ const claimBody = z.object({
   paidOn: date,
 });
 
-// A paid-on date may not be in the future (one day of slack for timezones).
-const tomorrow = () => new Date(Date.now() + 36 * 3600 * 1000).toISOString().slice(0, 10);
-
 // What is owed on an invoice and whether it is late, computed the same way everywhere.
 const INVOICE_SELECT = `
   SELECT inv.id, inv.kind, inv.period, inv.amount_due, inv.due_date, inv.status, inv.created_at,
@@ -229,11 +226,11 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     if (request.user.role !== 'student') throw forbidden();
     const { id } = idParams.parse(request.params);
     const body = claimBody.parse(request.body);
-    if (body.paidOn > tomorrow())
-      throw badRequest('FUTURE_DATE', 'The payment date cannot be in the future');
     const tenantId = request.tenant!.id;
     try {
       const claim = await withTenant(app.db.app, tenantId, async (c) => {
+        if (body.paidOn > await instituteToday(c, tenantId))
+          throw badRequest('FUTURE_DATE', 'The payment date cannot be in the future');
         const inv = await loadInvoice(c, id, true);
         // Same answer for someone else's invoice as for one that does not exist.
         if (inv.student_id !== request.user.sub) throw notFound('Invoice not found');
@@ -634,6 +631,9 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
       if (inv.status === 'paid' || inv.status === 'void') {
         throw conflict('INVOICE_CLOSED', 'This invoice does not need a payment');
       }
+      const today = await instituteToday(c, tenantId);
+      if (body.receivedOn && body.receivedOn > today)
+        throw badRequest('FUTURE_DATE', 'The payment date cannot be in the future');
       const alloc = await allocatePayment(c, {
         instituteId: tenantId,
         enrollmentId: inv.enrollment_id,
@@ -641,7 +641,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
         amount: body.amount,
         method: body.method,
         reference: body.reference,
-        receivedOn: body.receivedOn ?? (await instituteToday(c, tenantId)),
+        receivedOn: body.receivedOn ?? today,
         receivedBy: request.user.sub,
       });
       await audit(c, {

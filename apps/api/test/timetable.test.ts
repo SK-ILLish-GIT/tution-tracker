@@ -30,6 +30,31 @@ const range = (token: string, from: string, to: string) =>
   ctx.app.inject({ method: 'GET', url: `/api/v1/sessions/range?from=${from}&to=${to}`, headers: bearer(token) });
 
 describe('timetable range', () => {
+  it('resolves local extra classes across DST and refuses a nonexistent wall time', async () => {
+    const admin = await createPlatformAdmin(ctx);
+    const teacher = await approvedTeacher(ctx, admin.token);
+    await ctx.db.platform.query("UPDATE institute SET timezone = 'America/New_York' WHERE id = $1", [
+      teacher.instituteId,
+    ]);
+    const batch = await createBatch(ctx, teacher.token, { schedule: [] });
+    const extra = (date: string, startTime: string) =>
+      ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1/batches/${batch.json().batch.id}/sessions`,
+        headers: bearer(teacher.token),
+        payload: { date, startTime, durationMin: 60 },
+      });
+    const gap = await extra('2027-03-14', '02:30');
+    expect(gap.statusCode).toBe(400);
+    expect(gap.json().error.code).toBe('INVALID_TIME');
+    const winter = await extra('2027-03-13', '23:30');
+    const summer = await extra('2027-03-14', '23:30');
+    expect(winter.json().session.startsAt).toBe('2027-03-14T04:30:00.000Z');
+    expect(summer.json().session.startsAt).toBe('2027-03-15T03:30:00.000Z');
+    const day = await range(teacher.token, '2027-03-14', '2027-03-14');
+    expect(day.json().sessions).toMatchObject([{ day: '2027-03-14', id: summer.json().session.id }]);
+  });
+
   it('lists this workspace’s classes in the range, grouped by local day', async () => {
     const today = todayIst();
     const res = await range(t.token, today, addDays(today, 6));

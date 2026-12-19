@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { api, ApiError, type ApiErrorBody } from './api';
+import { PLATFORM_ZONE } from './dates';
 
 export interface SessionUser {
   id: string;
@@ -25,6 +26,7 @@ export interface SessionInstitute {
   id: string;
   slug: string;
   name: string;
+  timezone: string;
   approvalStatus: 'pending' | 'approved' | 'rejected';
   status: 'active' | 'suspended';
   /** Who handles fees: the admin or the teachers. */
@@ -49,6 +51,7 @@ interface RequestOptions {
 
 interface AuthState {
   loading: boolean;
+  timeZone: string;
   user: SessionUser | null;
   institute: SessionInstitute | null;
   signIn(input: {
@@ -229,6 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       user: session?.user ?? null,
       institute: session?.institute ?? null,
+      timeZone: session?.institute?.timezone ?? PLATFORM_ZONE,
       signIn,
       switchTuition,
       switchRole,

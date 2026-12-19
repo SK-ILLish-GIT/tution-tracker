@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/lib/auth';
 import Link from 'next/link';
 import styles from '@/components/ui.module.css';
 import { describeSchedule, formatSession, type ScheduleRule } from '@/lib/format';
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function BatchList({ slug, batches, nextClass, isTeacher }: Props) {
+  const { timeZone } = useAuth();
   return (
     <ul className={styles.list}>
       {batches.map((b) => (
@@ -32,7 +34,7 @@ export function BatchList({ slug, batches, nextClass, isTeacher }: Props) {
             {b.location && <div className={styles.hint}>{b.location}</div>}
           </div>
           <div className={styles.hint}>
-            {nextClass[b.id] ? `Next: ${formatSession(nextClass[b.id]!)}` : 'No upcoming class'}
+            {nextClass[b.id] ? `Next: ${formatSession(nextClass[b.id]!, timeZone)}` : 'No upcoming class'}
             {isTeacher && <div>{b.activeStudents} students</div>}
           </div>
         </li>

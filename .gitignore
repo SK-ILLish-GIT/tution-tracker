@@ -3,6 +3,8 @@ node_modules/
 .pnpm-store/
 dist/
 .next/
+playwright-report/
+test-results/
 .env
 .env.local
 *.log

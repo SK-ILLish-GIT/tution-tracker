@@ -1,5 +1,6 @@
 'use client';
 
+import { weekdayTime } from '@/lib/dates';
 import { ChevronRight, Plus, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -34,7 +35,7 @@ interface Overview {
 // Every batch as a card, and a nudge for new signups. Search lives in the top bar.
 export function BatchesScreen() {
   const { slug } = useParams<{ slug: string }>();
-  const { request, user, institute } = useAuth();
+  const { request, user, institute, timeZone } = useAuth();
   const isAdmin = user?.role === 'admin';
   // Nothing can be created until the platform team has approved the tuition (or while it is read-only).
   const blocked =
@@ -193,7 +194,7 @@ export function BatchesScreen() {
                           {b.status === 'archived'
                             ? 'Archived'
                             : o?.nextClassAt
-                              ? `Next ${new Date(o.nextClassAt).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+                              ? `Next ${weekdayTime(o.nextClassAt, timeZone)}`
                               : 'No upcoming class'}
                         </span>
                       </div>

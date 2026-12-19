@@ -132,8 +132,8 @@ export async function teachersAt(
   to: string,
 ): Promise<number> {
   const { rows } = await client.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM app_user
-      WHERE institute_id = $1 AND status = 'active' AND created_at::date <= $2::date
+    `SELECT count(*)::int AS n FROM app_user u JOIN institute i ON i.id = u.institute_id
+      WHERE u.institute_id = $1 AND u.status = 'active' AND (u.created_at AT TIME ZONE i.timezone)::date <= $2::date
         AND (role = 'teacher' OR (role = 'admin' AND also_teaches))`,
     [instituteId, to],
   );
@@ -347,7 +347,7 @@ export async function suspendOverdueWorkspaces(pool: pg.Pool, asOf?: string): Pr
       WHERE i.status = 'active' AND i.closed_at IS NULL
         AND EXISTS (SELECT 1 FROM platform_invoice p
                      WHERE p.institute_id = i.id AND p.status = 'due'
-                       AND p.due_date + $2::int < coalesce($1::date, current_date))
+                       AND p.due_date + $2::int < coalesce($1::date, (now() AT TIME ZONE i.timezone)::date))
       RETURNING i.id`,
     [asOf ?? null, OVERDUE_GRACE_DAYS],
   );
@@ -380,7 +380,7 @@ export async function restoreClearedWorkspaces(
         AND ($3::uuid IS NULL OR i.id = $3)
         AND NOT EXISTS (SELECT 1 FROM platform_invoice p
                          WHERE p.institute_id = i.id AND p.status = 'due'
-                           AND p.due_date + $2::int < coalesce($1::date, current_date))
+                           AND p.due_date + $2::int < coalesce($1::date, (now() AT TIME ZONE i.timezone)::date))
       RETURNING i.id`,
     [opts.asOf ?? null, OVERDUE_GRACE_DAYS, opts.instituteId ?? null],
   );

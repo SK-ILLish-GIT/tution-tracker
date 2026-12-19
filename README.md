@@ -127,6 +127,23 @@ pnpm test        # API integration tests; needs the test database (see below)
 
 Tests rebuild the `attendance_test` database from the migrations on every run. They connect with the same non-superuser roles the app uses, so the cross-tenant isolation tests exercise real row-level security. Override connections with `TEST_ADMIN_DATABASE_URL`, `TEST_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL`.
 
+### Playwright browser tests
+
+Start local Postgres (`pnpm db:up` or the equivalent local roles from `docker/initdb/01-roles.sql`), then run:
+
+```bash
+pnpm exec playwright install chromium --only-shell  # once per Playwright version
+pnpm test:e2e
+```
+
+Alternatively, use an installed Chrome with `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e`. The suite starts its own web and API servers on loopback ports 3100 and 4100. It uses the local Docker development credentials on port 5433 (override with `E2E_PGPORT`) to create, migrate and drop a unique `attendance_e2e_*` database. The regular dev server and demo data are not used. Failed tests retain traces in `test-results/`.
+
+The journeys cover student signup and approval, batch assignment, scheduling and marking attendance, and payment approval through receipt. The browser runs in Los Angeles, the servers in UTC, and the test tuition in Kathmandu.
+
+### Timezone conventions
+
+Use the session's `institute.timezone` (default `Asia/Kolkata`) for tuition dates and times. Store instants as `timestamptz` and return ISO timestamps. Keep calendar dates such as due dates as `YYYY-MM-DD` without converting them to device time. Extra classes accept a local `date` and `startTime` (`HH:mm`) or an explicit `startsAt` timestamp with an offset. Nonexistent local times during a daylight-saving jump are rejected for extra classes. Platform-wide reporting uses `Asia/Kolkata`.
+
 ## Tenant isolation, in one paragraph
 
 Every tenant table has `institute_id` and a row-level-security policy tied to the `app.institute_id` setting. API code can only reach the database through `withTenant()`, which sets that value from the **verified token** inside a transaction. The app database role cannot bypass RLS; only the separate `attendance_platform` role (used by super-admin routes) can.

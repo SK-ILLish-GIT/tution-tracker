@@ -28,20 +28,20 @@ interface Note {
 
 const POLL_MS = 30_000;
 
-function ago(iso: string): string {
+function ago(iso: string, timeZone: string): string {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return new Date(iso).toLocaleDateString('en-IN', { timeZone, day: 'numeric', month: 'short' });
 }
 
 // Popover on a computer, bottom sheet on a phone.
 export function NotificationBell() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const { request, user } = useAuth();
+  const { request, user, timeZone } = useAuth();
   const wide = useMediaQuery('(min-width: 768px)');
   const [notes, setNotes] = useState<Note[]>([]);
   const [unread, setUnread] = useState(0);
@@ -121,7 +121,7 @@ export function NotificationBell() {
               >
                 <span className="font-medium">{n.title}</span>
                 <span className="text-muted-foreground">{n.body}</span>
-                <span className="text-xs text-muted-foreground">{ago(n.createdAt)}</span>
+                <span className="text-xs text-muted-foreground">{ago(n.createdAt, timeZone)}</span>
               </button>
             </li>
           ))}

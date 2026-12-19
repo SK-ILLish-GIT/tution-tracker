@@ -1,5 +1,6 @@
 'use client';
 
+import { clock } from '@/lib/dates';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -18,6 +19,7 @@ interface Overview {
     id: string;
     batchName: string;
     startsAt: string;
+    timezone: string;
     status: string;
     checkinOpen: boolean;
     myStatus: 'present' | 'absent' | null;
@@ -38,13 +40,11 @@ interface Overview {
 
 // One colour strip per tuition, so a glance tells which class belongs to which.
 const STRIPS = ['border-l-primary', 'border-l-success', 'border-l-warning', 'border-l-destructive'];
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 // Today's classes and what is owed, from every tuition the student is in.
 export function AllTuitions() {
   const router = useRouter();
-  const { request, switchTuition } = useAuth();
+  const { request, switchTuition, timeZone } = useAuth();
   const [data, setData] = useState<Overview | null>(null);
 
   useEffect(() => {
@@ -75,6 +75,7 @@ export function AllTuitions() {
       <header>
         <p className="text-sm text-muted-foreground">
           {new Date().toLocaleDateString('en-IN', {
+            timeZone,
             weekday: 'long',
             day: 'numeric',
             month: 'long',
@@ -121,7 +122,7 @@ export function AllTuitions() {
                     strip(c.slug),
                   )}
                 >
-                  <span className="w-16 text-sm font-medium">{clock(c.startsAt)}</span>
+                  <span className="w-16 text-sm font-medium">{clock(c.startsAt, c.timezone)}</span>
                   <span className="min-w-0 flex-1">
                     <span
                       className={cn(
@@ -132,7 +133,7 @@ export function AllTuitions() {
                       {c.batchName}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {c.tuition}
+                      {c.tuition}{c.timezone !== timeZone ? ` · ${c.timezone}` : ''}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">

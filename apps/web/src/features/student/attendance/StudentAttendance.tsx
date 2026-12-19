@@ -1,5 +1,6 @@
 'use client';
 
+import { addMonths, dateKey } from '@/lib/dates';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -9,6 +10,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Ring } from '@/features/student/Ring';
 import { describeError } from '@/lib/api';
+import { formatSession, monthLabel } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 
@@ -31,25 +33,11 @@ interface Data {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ym = (day: string) => day.slice(0, 7);
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-
-function lastMonths(n: number, from = new Date()): string[] {
-  return Array.from({ length: n }, (_, i) => {
-    const d = new Date(from.getFullYear(), from.getMonth() - (n - 1 - i), 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
-}
-
 // Percentage by month as a line. Months with no classes are skipped, not drawn as zero.
 function Trend({ entries, warnBelow }: { entries: Entry[]; warnBelow: number }) {
-  const months = lastMonths(6);
+  const { timeZone } = useAuth();
+  const current = dateKey(timeZone).slice(0, 7);
+  const months = Array.from({ length: 6 }, (_, i) => addMonths(current, i - 5));
   const points = months.map((m) => {
     const rows = entries.filter((e) => ym(e.day) === m && e.status !== 'cancelled');
     const present = rows.filter((e) => e.status === 'present').length;
@@ -161,12 +149,12 @@ function Trend({ entries, warnBelow }: { entries: Entry[]; warnBelow: number }) 
 
 // One month, a square per day. Tap a day to see what happened.
 function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
-  const { request } = useAuth();
-  const todayIso = new Date().toLocaleDateString('en-CA');
+  const { request, timeZone } = useAuth();
+  const todayIso = dateKey(timeZone);
   const [month, setMonth] = useState(todayIso.slice(0, 7));
   const [picked, setPicked] = useState<string | null>(null);
   const [older, setOlder] = useState<{ month: string; entries: Entry[] | null }>();
-  const needsHistory = month < lastMonths(6)[0]!;
+  const needsHistory = month < addMonths(todayIso.slice(0, 7), -5);
   useEffect(() => {
     if (!needsHistory) return;
     let current = true;
@@ -183,9 +171,9 @@ function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
   }, [month, needsHistory, request]);
   const history = needsHistory ? (older?.month === month ? older.entries : undefined) : entries;
   const [y, m] = month.split('-').map(Number) as [number, number];
-  const first = new Date(y, m - 1, 1);
-  const lead = (first.getDay() + 6) % 7; // Monday first
-  const count = new Date(y, m, 0).getDate();
+  const first = new Date(Date.UTC(y, m - 1, 1));
+  const lead = (first.getUTCDay() + 6) % 7; // Monday first
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const byDay = useMemo(() => {
     const map = new Map<string, Entry[]>();
     for (const e of history ?? []) {
@@ -194,8 +182,7 @@ function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
     return map;
   }, [history, batch]);
   const shift = (n: number) => {
-    const d = new Date(y, m - 1 + n, 1);
-    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    setMonth(addMonths(month, n));
     setPicked(null);
   };
   const resultOf = (list: Entry[]): Result =>
@@ -212,7 +199,7 @@ function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
           <ChevronLeft className="h-5 w-5" />
         </Button>
         <h2 className="font-medium">
-          {first.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
+          {monthLabel(month)}
         </h2>
         <Button
           variant="ghost"
@@ -281,7 +268,7 @@ function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
         <ul className="mt-3 divide-y rounded-xl border text-sm" aria-label={`Classes on ${picked}`}>
           {byDay.get(picked)!.map((e) => (
             <li key={e.sessionId} className="flex items-center justify-between px-3 py-2">
-              <span>{when(e.startsAt)}</span>
+              <span>{formatSession(e.startsAt, timeZone)}</span>
               <Badge
                 variant={
                   e.status === 'present'
@@ -306,7 +293,7 @@ function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
 }
 
 export function StudentAttendance() {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [data, setData] = useState<Data | null>(null);
   const [batch, setBatch] = useState<string>('all');
   const [more, setMore] = useState(false);
@@ -411,7 +398,7 @@ export function StudentAttendance() {
                     key={r.sessionId}
                     className="flex items-center justify-between px-4 py-2.5 text-sm"
                   >
-                    <span>{when(r.startsAt)}</span>
+                    <span>{formatSession(r.startsAt, timeZone)}</span>
                     <Badge variant={r.status === 'present' ? 'secondary' : 'destructive'}>
                       {r.status === 'present' ? 'Present' : 'Absent'}
                     </Badge>

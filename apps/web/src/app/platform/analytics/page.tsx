@@ -1,5 +1,6 @@
 'use client';
 
+import { PLATFORM_ZONE } from '@/lib/dates';
 import { Download } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -233,7 +234,7 @@ export default function AnalyticsPage() {
               <Link key={t.id} href={`/platform/tuitions/${t.id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-accent">
                 <span className="min-w-0 truncate">{t.name}</span>
                 <span className="shrink-0 text-muted-foreground">
-                  {count(t.students, 'student')} · {t.lastMarked ? `last marked ${new Date(t.lastMarked).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'never marked'}
+                  {count(t.students, 'student')} · {t.lastMarked ? `last marked ${new Date(t.lastMarked).toLocaleDateString('en-IN', { timeZone: PLATFORM_ZONE, day: 'numeric', month: 'short' })}` : 'never marked'}
                 </span>
               </Link>
             ))}

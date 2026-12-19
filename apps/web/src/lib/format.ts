@@ -40,8 +40,9 @@ export function describeSchedule(rules: ScheduleRule[]): string {
     .join(', ');
 }
 
-export function formatSession(startsAt: string): string {
+export function formatSession(startsAt: string, timeZone: string): string {
   return new Date(startsAt).toLocaleString('en-IN', {
+    timeZone,
     weekday: 'short',
     day: 'numeric',
     month: 'short',

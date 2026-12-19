@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey, PLATFORM_ZONE } from '@/lib/dates';
 import { useState } from 'react';
 import { PickMenu } from '@/components/PickMenu';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,7 @@ export function PaymentForm({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`on-${invoiceId}`}>Date</Label>
-        <Input id={`on-${invoiceId}`} name="receivedOn" type="date" defaultValue={new Date().toLocaleDateString('en-CA')} />
+        <Input id={`on-${invoiceId}`} name="receivedOn" type="date" defaultValue={dateKey(PLATFORM_ZONE)} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`ref-${invoiceId}`}>Reference</Label>

@@ -38,6 +38,7 @@ export interface SessionInstitute {
   id: string;
   slug: string;
   name: string;
+  timezone: string;
   approval_status: string;
   status: string;
   fees_handled_by?: string;
@@ -93,6 +94,7 @@ export function sessionBody(accessToken: string, user: SessionUser, institute: S
       id: institute.id,
       slug: institute.slug,
       name: institute.name,
+      timezone: institute.timezone,
       approvalStatus: institute.approval_status,
       status: institute.status,
       feesHandledBy: institute.fees_handled_by,

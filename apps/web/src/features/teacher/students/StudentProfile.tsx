@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -51,12 +52,12 @@ const digits = (p: string) => p.replace(/\D/g, '');
 // One student on one screen: contact, each batch's attendance, and what they owe or have paid.
 export function StudentProfile() {
   const { slug, id } = useParams<{ slug: string; id: string }>();
-  const { request, institute, user } = useAuth();
+  const { request, institute, user, timeZone } = useAuth();
   const [p, setP] = useState<Profile | null>(null);
   // Taking a student out of the tuition is the admin's call.
   const canWrite =
     user?.role === 'admin' && institute?.approvalStatus === 'approved' && institute.status === 'active';
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = dateKey(timeZone);
 
   const load = useCallback(async () => {
     try {

@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -63,7 +64,7 @@ export function InvoiceSheet({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [data, setData] = useState<{ invoice: Invoice; payments: Payment[] } | null>(null);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -238,7 +239,7 @@ export function InvoiceSheet({
                       id="pdate"
                       name="receivedOn"
                       type="date"
-                      defaultValue={new Date().toLocaleDateString('en-CA')}
+                      defaultValue={dateKey(timeZone)}
                     />
                   </div>
                   <div className="space-y-1.5">

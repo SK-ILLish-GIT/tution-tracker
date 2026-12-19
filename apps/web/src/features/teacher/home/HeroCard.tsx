@@ -1,3 +1,5 @@
+import { clock } from '@/lib/dates';
+import { useAuth } from '@/lib/auth';
 import { Clock, Users } from 'lucide-react';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
@@ -14,8 +16,6 @@ export interface HeroClass {
   awaitingApproval: number;
 }
 
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 function countdown(iso: string, now: number): string {
   const mins = Math.round((new Date(iso).getTime() - now) / 60000);
@@ -29,6 +29,7 @@ function countdown(iso: string, now: number): string {
 // started (or has check-in open) gets a "Live" look and shows how many students have checked in.
 export function HeroCard({ cls, base, now }: { cls: HeroClass; base: string; now: number }) {
   // A class that has already finished and was never marked is not "live": it needs catching up.
+  const { timeZone } = useAuth();
   const ended = new Date(cls.endsAt).getTime() <= now && !cls.checkinOpen;
   const live = !ended && (new Date(cls.startsAt).getTime() <= now || cls.checkinOpen);
   return (
@@ -65,7 +66,7 @@ export function HeroCard({ cls, base, now }: { cls: HeroClass; base: string; now
       <h2 className="mt-1 text-xl font-semibold">{cls.batchName}</h2>
       <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className="flex items-center gap-1">
-          <Clock className="h-4 w-4" aria-hidden /> {clock(cls.startsAt)}
+          <Clock className="h-4 w-4" aria-hidden /> {clock(cls.startsAt, timeZone)}
         </span>
         <span className="flex items-center gap-1">
           <Users className="h-4 w-4" aria-hidden />

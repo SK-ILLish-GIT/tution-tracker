@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -82,7 +83,7 @@ function PaySheet({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [id, setId] = useState<string | null>(initialId);
   const [method, setMethod] = useState('upi');
   const [amount, setAmount] = useState('');
@@ -192,7 +193,7 @@ function PaySheet({
                 name="paidOn"
                 type="date"
                 required
-                defaultValue={new Date().toLocaleDateString('en-CA')}
+                defaultValue={dateKey(timeZone)}
               />
             </div>
             <div className="space-y-1.5">

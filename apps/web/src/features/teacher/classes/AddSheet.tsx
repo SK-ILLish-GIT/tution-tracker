@@ -33,7 +33,7 @@ export function AddSheet({
   date: string;
   onDone: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [mode, setMode] = useState<Mode>('menu');
   const [batches, setBatches] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,8 @@ export function AddSheet({
       if (mode === 'extra') {
         await request(`/batches/${v.batchId}/sessions`, {
           body: {
-            startsAt: new Date(`${v.date}T${v.time}`).toISOString(),
+            date: v.date,
+            startTime: v.time,
             durationMin: Number(v.durationMin),
           },
         });
@@ -86,7 +87,7 @@ export function AddSheet({
                 ? 'Extra class'
                 : 'Add holiday'}
           </SheetTitle>
-          <SheetDescription className="sr-only">Choose what to add</SheetDescription>
+          <SheetDescription>Dates and times use {timeZone}.</SheetDescription>
         </SheetHeader>
 
         {mode === 'menu' ? (

@@ -38,15 +38,15 @@ interface Notice {
   isNew: boolean;
 }
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const when = (iso: string, timeZone: string) =>
+  new Date(iso).toLocaleDateString('en-IN', { timeZone, day: 'numeric', month: 'short' });
 
 const selectClass =
   'flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 // Notices from the teacher. The teacher posts, edits and deletes; students read.
 export default function NoticesScreen() {
-  const { request, user, institute } = useAuth();
+  const { request, user, institute, timeZone } = useAuth();
   const isAdmin = user?.role === 'admin';
   const isTeacher = user?.role === 'teacher' || isAdmin;
   const canWrite =
@@ -209,7 +209,7 @@ export default function NoticesScreen() {
                     </button>
                   )}
                   <div className="mt-2 text-xs text-muted-foreground">
-                    {isTeacher ? n.author : `From ${n.author}`} · {when(n.createdAt)}
+                    {isTeacher ? n.author : `From ${n.author}`} · {when(n.createdAt, timeZone)}
                     {n.editedAt ? ' · edited' : ''}
                   </div>
                 </Card>

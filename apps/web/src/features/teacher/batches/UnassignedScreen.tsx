@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import { ArrowLeft, CheckSquare } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -53,18 +54,18 @@ const initials = (n: string) =>
     .map((p) => p[0]!.toUpperCase())
     .join('');
 
-function signedUp(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+function signedUp(iso: string, timeZone: string): string {
+  const days = (Date.parse(dateKey(timeZone)) - Date.parse(dateKey(timeZone, iso))) / 86400000;
   if (days <= 0) return 'Signed up today';
   if (days === 1) return 'Signed up yesterday';
   if (days < 14) return `Signed up ${days} days ago`;
-  return `Signed up ${new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+  return `Signed up ${new Date(iso).toLocaleDateString('en-IN', { timeZone, day: 'numeric', month: 'short' })}`;
 }
 
 // New signups waiting for a batch. Tap a batch to add them; select several to add them together.
 export function UnassignedScreen() {
   const { slug } = useParams<{ slug: string }>();
-  const { request, institute, user } = useAuth();
+  const { request, institute, user, timeZone } = useAuth();
   const isAdmin = user?.role === 'admin';
   const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
   const [students, setStudents] = useState<Student[] | null>(null);
@@ -225,7 +226,7 @@ export function UnassignedScreen() {
                     <div className="font-medium">{r.fullName}</div>
                     <div className="text-xs text-muted-foreground">
                       {r.phone ? `${r.phone} · ` : ''}
-                      {r.email} · asked {signedUp(r.createdAt).replace('Signed up ', '')}
+                      {r.email} · asked {signedUp(r.createdAt, timeZone).replace('Signed up ', '')}
                     </div>
                   </div>
                   {canWrite && (
@@ -292,7 +293,7 @@ export function UnassignedScreen() {
                       {s.fullName}
                     </Link>
                     <div className="text-xs text-muted-foreground">
-                      {signedUp(s.createdAt)}
+                      {signedUp(s.createdAt, timeZone)}
                       {s.phone ? ` · ${s.phone}` : ''}
                     </div>
                   </div>

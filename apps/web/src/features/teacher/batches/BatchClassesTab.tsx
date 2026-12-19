@@ -1,5 +1,6 @@
 'use client';
 
+import { addDays, addMonths, dateKey } from '@/lib/dates';
 import { ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -17,6 +18,7 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { describeError } from '@/lib/api';
+import { formatSession, monthLabel } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 
@@ -42,24 +44,9 @@ interface Sheet {
   }[];
 }
 
-const iso = (d: Date) => d.toLocaleDateString('en-CA');
-const addDays = (d: Date, n: number) => {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-};
-const when = (s: string) =>
-  new Date(s).toLocaleString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-
 function MonthGrid({ batchId }: { batchId: string }) {
-  const { request, download } = useAuth();
-  const [month, setMonth] = useState(() => iso(new Date()).slice(0, 7));
+  const { request, download, timeZone } = useAuth();
+  const [month, setMonth] = useState(() => dateKey(timeZone).slice(0, 7));
   const [sheet, setSheet] = useState<Sheet | null>(null);
 
   useEffect(() => {
@@ -69,15 +56,8 @@ function MonthGrid({ batchId }: { batchId: string }) {
       .catch((err) => toast.error(describeError(err)));
   }, [request, batchId, month]);
 
-  const shift = (n: number) => {
-    const [y, m] = month.split('-').map(Number);
-    const d = new Date(y!, m! - 1 + n, 1);
-    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-  };
-  const label = new Date(`${month}-01T12:00:00`).toLocaleDateString('en-IN', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const shift = (n: number) => setMonth(addMonths(month, n));
+  const label = monthLabel(month);
 
   return (
     <div className="space-y-3">
@@ -165,7 +145,7 @@ export function BatchClassesTab({
   canWrite: boolean;
   onChanged: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [view, setView] = useState<'list' | 'month'>('list');
   const [items, setItems] = useState<Item[] | null>(null);
   const [showAllPast, setShowAllPast] = useState(false);
@@ -173,16 +153,16 @@ export function BatchClassesTab({
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const today = new Date();
+    const today = dateKey(timeZone);
     try {
       const r = await request<{ sessions: Item[] }>(
-        `/sessions/range?batchId=${batchId}&from=${iso(addDays(today, -60))}&to=${iso(addDays(today, 30))}`,
+        `/sessions/range?batchId=${batchId}&from=${addDays(today, -60)}&to=${addDays(today, 30)}`,
       );
       setItems(r.sessions);
     } catch (err) {
       toast.error(describeError(err));
     }
-  }, [request, batchId]);
+  }, [request, batchId, timeZone]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -194,7 +174,8 @@ export function BatchClassesTab({
     try {
       await request(`/batches/${batchId}/sessions`, {
         body: {
-          startsAt: new Date(`${v.date}T${v.time}`).toISOString(),
+          date: v.date,
+          startTime: v.time,
           durationMin: Number(v.durationMin),
         },
       });
@@ -242,7 +223,7 @@ export function BatchClassesTab({
                 s.status === 'cancelled' && 'text-muted-foreground line-through',
               )}
             >
-              {when(s.startsAt)}
+              {formatSession(s.startsAt, timeZone)}
             </div>
             <div className={cn('text-xs', live ? 'opacity-90' : 'text-muted-foreground')}>
               {s.status === 'cancelled'
@@ -342,12 +323,12 @@ export function BatchClassesTab({
         <SheetContent side="bottom" className="mx-auto max-w-lg rounded-t-2xl">
           <SheetHeader>
             <SheetTitle>Extra class</SheetTitle>
-            <SheetDescription>A one-off class for this batch.</SheetDescription>
+            <SheetDescription>A one-off class for this batch. Times use {timeZone}.</SheetDescription>
           </SheetHeader>
           <form onSubmit={addExtra} className="mt-4 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="xdate">Date</Label>
-              <Input id="xdate" name="date" type="date" required defaultValue={iso(new Date())} />
+              <Input id="xdate" name="date" type="date" required defaultValue={dateKey(timeZone)} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">

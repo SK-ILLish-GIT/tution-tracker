@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applyCredits, generateInvoices } from '../src/fees.js';
 import { withTenant } from '../src/db/pool.js';
 import {
+  addDays,
   approvedTeacher,
   bearer,
   createBatch,
@@ -89,6 +90,26 @@ const claim = (token: string, invoiceId: string, over: object = {}) =>
   });
 
 describe('invoice browsing', () => {
+  it('uses the tuition day for both payment claims and payments recorded by staff', async () => {
+    const t = await approvedTeacher(ctx, adminToken);
+    const { student } = await setup({ t });
+    const [invoice] = (await mine(student.token)).invoices;
+    // These two zones always have different calendar dates at the same instant.
+    const west = 'Pacific/Pago_Pago';
+    const east = 'Pacific/Kiritimati';
+    const localDay = (timeZone: string) => new Date().toLocaleDateString('sv-SE', { timeZone });
+    await ctx.db.platform.query('UPDATE institute SET timezone = $1 WHERE id = $2', [west, t.instituteId]);
+    const tomorrow = addDays(localDay(west), 1);
+    const pending = await claim(student.token, invoice!.id, { paidOn: tomorrow });
+    expect(pending.json().error.code).toBe('FUTURE_DATE');
+    const record = () => call('POST', `/invoices/${invoice!.id}/payments`, t.token, {
+      amount: 100000, method: 'cash', receivedOn: tomorrow,
+    });
+    expect((await record()).json().error.code).toBe('FUTURE_DATE');
+    await ctx.db.platform.query('UPDATE institute SET timezone = $1 WHERE id = $2', [east, t.instituteId]);
+    expect((await record()).statusCode).toBe(201);
+  });
+
   it('searches across pages, breaks ties by id and counts days in the tuition timezone', async () => {
     const { batchId, student, enrollmentId } = await setup({ admissionFee: 5000 });
     await ctx.db.platform.query('UPDATE batch SET name = $1 WHERE id = $2', ['Algebra 100%', batchId]);
