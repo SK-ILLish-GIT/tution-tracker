@@ -158,10 +158,10 @@ export function SearchSheet() {
           className="mx-auto max-h-[88vh] max-w-xl overflow-y-auto rounded-b-2xl"
         >
           <SheetHeader>
-            <SheetTitle className="sr-only">Search</SheetTitle>
+            <SheetTitle>Search</SheetTitle>
             <SheetDescription className="sr-only">Find a student or a batch</SheetDescription>
           </SheetHeader>
-          <div className="relative mt-1">
+          <div className="relative mt-4">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden

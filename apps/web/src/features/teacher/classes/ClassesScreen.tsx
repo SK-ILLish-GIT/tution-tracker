@@ -81,7 +81,7 @@ export function ClassesScreen() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Classes</h1>
+        <h1 className="text-3xl">Classes</h1>
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" aria-label="Previous week" onClick={() => shift(-7)}>
             <ChevronLeft className="h-5 w-5" />
@@ -95,7 +95,7 @@ export function ClassesScreen() {
         </div>
       </div>
 
-      <ol className="flex gap-1" aria-label="Week">
+      <ol className="clay-card grid grid-cols-7 gap-0.5 p-1 sm:gap-1 sm:p-3" aria-label="Week">
         {days.map((key) => {
           const d = new Date(key);
           const count = (items ?? []).filter(
@@ -107,8 +107,8 @@ export function ClassesScreen() {
                 onClick={() => go(key)}
                 aria-current={key === selected ? 'date' : undefined}
                 className={cn(
-                  'flex w-full flex-col items-center gap-1 rounded-xl py-2 text-xs text-muted-foreground hover:bg-accent',
-                  key === selected && 'bg-accent text-accent-foreground',
+                  'flex h-full w-full flex-col items-center gap-1 rounded-xl border-2 border-transparent py-2 text-xs font-bold text-muted-foreground hover:bg-accent',
+                  key === selected && 'border-ink bg-skyblue text-foreground hover:bg-skyblue',
                   key === todayIso && 'ring-1 ring-primary',
                 )}
               >
@@ -127,7 +127,7 @@ export function ClassesScreen() {
         })}
       </ol>
 
-      <h2 className="font-semibold">
+      <h2 className="text-xl">
         {dayLabel(selected)}
       </h2>
       {holidays
@@ -153,9 +153,9 @@ export function ClassesScreen() {
       {items === null ? (
         <Skeleton className="h-32 w-full rounded-xl" />
       ) : dayItems.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No classes on this day.</p>
+        <p className="clay-card bg-lavender p-6 text-center text-sm font-bold">No classes on this day.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-4">
           {dayItems.map((s) => {
             const now = Date.now();
             const live =
@@ -169,7 +169,7 @@ export function ClassesScreen() {
                 <Link
                   href={`/${slug}/teacher/classes/${s.id}`}
                   className={cn(
-                    'flex items-center gap-3 rounded-xl border px-3 py-3',
+                    'clay-card flex items-center gap-3 px-3 py-4',
                     live
                       ? 'border-transparent bg-success text-primary-foreground ring-4 ring-success/25'
                       : 'bg-card text-foreground hover:bg-accent',

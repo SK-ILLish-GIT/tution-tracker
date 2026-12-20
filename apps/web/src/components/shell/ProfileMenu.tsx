@@ -54,8 +54,8 @@ export function ProfileMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="rounded-full" aria-label="Your account">
-          <Avatar className="h-8 w-8">
-            <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
+          <Avatar className="h-9 w-9 border-2 border-ink">
+            <AvatarFallback className="bg-peach text-xs font-extrabold text-foreground">
               {initials(user.fullName)}
             </AvatarFallback>
           </Avatar>

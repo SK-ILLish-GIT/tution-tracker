@@ -2,68 +2,80 @@
 @tailwind components;
 @tailwind utilities;
 
-/* shadcn/ui tokens (HSL channels). Blue primary, soft large radius. */
+/* Keep link green darker than the bright action fill for contrast on cream. */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 215 22% 9%;
+    --ink: 218 23% 23%;
+    --peach: 7 95% 85%;
+    --skyblue: 195 53% 79%;
+    --lavender: 240 67% 94%;
+    --mint: 120 100% 80%;
+    --action: 142 71% 45%;
+    --shadow-ink: hsl(var(--ink));
+    --background: 24 100% 98%;
+    --foreground: var(--ink);
     --card: 0 0% 100%;
-    --card-foreground: 215 22% 9%;
+    --card-foreground: var(--foreground);
     --popover: 0 0% 100%;
-    --popover-foreground: 215 22% 9%;
-    --primary: 226 82% 55%;
+    --popover-foreground: var(--foreground);
+    --primary: 153 80% 24%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 20% 96%;
-    --secondary-foreground: 215 22% 12%;
-    --ui-muted: 220 20% 96%;
-    --muted-foreground: 215 12% 38%;
-    --ui-accent: 224 100% 96%;
-    --accent-foreground: 226 70% 35%;
+    --secondary: var(--skyblue);
+    --secondary-foreground: var(--foreground);
+    --ui-muted: 220 26% 94%;
+    --muted-foreground: 216 19% 35%;
+    --ui-accent: var(--lavender);
+    --accent-foreground: var(--foreground);
     --destructive: 4 74% 40%;
     --destructive-foreground: 0 0% 100%;
-    --ui-border: 216 16% 89%;
-    /* Edge of an input or outline button: 3:1 against the page. */
-    --input: 215 11% 48%;
-    --ring: 226 82% 55%;
-    --radius: 0.9rem;
+    --ui-border: 218 18% 81%;
+    --input: 218 17% 42%;
+    --ring: var(--primary);
+    --radius: 1rem;
     --success: 158 90% 24%;
     --warning: 38 100% 27%;
   }
   .dark {
-    --background: 215 22% 8%;
+    --ink: 218 20% 64%;
+    --shadow-ink: #080e18;
+    --peach: 8 36% 26%;
+    --skyblue: 198 42% 24%;
+    --lavender: 244 32% 27%;
+    --mint: 150 48% 20%;
+    --action: 145 70% 60%;
+    --background: 218 32% 11%;
     --foreground: 215 25% 95%;
     --card: 215 20% 11%;
     --card-foreground: 215 25% 95%;
     --popover: 215 20% 11%;
     --popover-foreground: 215 25% 95%;
-    --primary: 226 100% 74%;
+    --primary: 147 76% 69%;
     --primary-foreground: 215 22% 8%;
-    --secondary: 215 18% 15%;
+    --secondary: var(--skyblue);
     --secondary-foreground: 215 25% 95%;
     --ui-muted: 215 18% 15%;
     --muted-foreground: 215 14% 66%;
-    --ui-accent: 224 40% 20%;
+    --ui-accent: var(--lavender);
     --accent-foreground: 224 100% 85%;
     --destructive: 5 100% 75%;
     --destructive-foreground: 215 22% 8%;
     --ui-border: 215 16% 19%;
     --input: 215 11% 48%;
-    --ring: 226 100% 74%;
+    --ring: var(--primary);
     --success: 148 60% 58%;
     --warning: 40 85% 68%;
   }
 }
 
 :root {
-  --bg: #ffffff;
-  --surface: #f6f7f9;
-  --text: #14171c;
-  --muted: #5b6573;
-  --border: #dfe3e8;
-  /* The edge of an input or outline button. 3:1 or better against the page, so it can be seen. */
-  --control-border: #7b8696;
-  --accent: #2f5bea;
-  --accent-text: #ffffff;
+  --bg: hsl(var(--background));
+  --surface: hsl(var(--card));
+  --text: hsl(var(--foreground));
+  --muted: hsl(var(--muted-foreground));
+  --border: hsl(var(--ui-border));
+  --control-border: hsl(var(--input));
+  --accent: hsl(var(--primary));
+  --accent-text: hsl(var(--primary-foreground));
   --danger: #b42318;
   --danger-bg: #fef3f2;
   --warn-bg: #fffaeb;
@@ -73,14 +85,6 @@
 }
 
 .dark {
-  --bg: #0f1216;
-  --surface: #171b21;
-  --text: #eef1f5;
-  --muted: #9aa5b4;
-  --border: #2a313b;
-  --control-border: #6a7585;
-  --accent: #7b9bff;
-  --accent-text: #0f1216;
   --danger: #ff8a80;
   --danger-bg: #2a1614;
   --warn-bg: #2b2210;
@@ -102,7 +106,8 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-inter), system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-nunito), system-ui, sans-serif;
+  font-weight: 500;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -117,8 +122,68 @@ body {
   h1,
   h2,
   h3 {
+    @apply font-display font-semibold;
     line-height: 1.2;
-    margin: 0 0 0.5rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+@layer components {
+  /* Compact surfaces for everyday tasks, deeper relief for the public page. */
+  .clay-card,
+  .clay-panel {
+    @apply rounded-2xl border-2 border-ink bg-card text-card-foreground;
+    box-shadow:
+      3px 3px 0 var(--shadow-ink),
+      inset 0 -3px 0 rgb(0 0 0 / 6%);
+  }
+  .clay-panel {
+    @apply rounded-3xl border-[3px];
+    box-shadow:
+      5px 5px 0 var(--shadow-ink),
+      inset 0 -4px 0 rgb(0 0 0 / 8%);
+  }
+  .clay-icon {
+    @apply inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-ink text-foreground;
+    box-shadow: inset 0 -3px 0 rgb(0 0 0 / 8%);
+  }
+  .clay-action {
+    @apply border-2 border-ink;
+    box-shadow: 2px 3px 0 var(--shadow-ink);
+    transition:
+      transform 150ms,
+      box-shadow 150ms,
+      background-color 150ms;
+  }
+  .clay-action:hover {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 2px 0 var(--shadow-ink);
+  }
+  .clay-action:active {
+    transform: translate(2px, 3px);
+    box-shadow: none;
+  }
+  .clay-choice {
+    @apply flex rounded-2xl border-2 border-ink bg-card p-1;
+  }
+  .clay-choice button {
+    @apply flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-transparent px-2 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground;
+  }
+  .clay-choice button[aria-pressed='true'] {
+    @apply border-ink bg-skyblue text-foreground;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .clay-action:hover,
+  .clay-action:active {
+    transform: none;
   }
 }
 
@@ -137,16 +202,21 @@ body {
 }
 
 @media print {
+  body {
+    background: white;
+    color: black;
+  }
+  .clay-panel,
+  .clay-card {
+    box-shadow: none;
+  }
   .no-print {
     display: none !important;
   }
 }
 
 /* A link on its own line is a tap target: at least 24px tall. Links inside a sentence are exempt. */
-main p a,
-main li a,
-main h1 a,
-main h2 a {
+:where(main p, main li, main h1, main h2) a {
   display: inline-block;
   padding-block: 0.2rem;
 }
@@ -156,7 +226,7 @@ main h2 a {
   position: absolute;
   left: -9999px;
   top: 0.5rem;
-  z-index: 20;
+  z-index: 60;
   padding: 0.6rem 0.9rem;
   color: var(--accent-text);
   background: var(--accent);

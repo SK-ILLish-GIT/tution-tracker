@@ -25,8 +25,9 @@ import { cn } from '@/lib/utils';
 interface Student {
   id: string;
   fullName: string;
-  email: string;
+  email: string | null;
   phone: string | null;
+  nameOnly?: boolean;
   createdAt: string;
 }
 
@@ -286,12 +287,18 @@ export function UnassignedScreen() {
                     {initials(s.fullName)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <Link
-                      href={`/${slug}/teacher/students/${s.id}`}
-                      className="block truncate font-medium text-foreground"
-                    >
-                      {s.fullName}
-                    </Link>
+                    {s.nameOnly ? (
+                      <span className="block truncate font-medium text-foreground">
+                        {s.fullName}
+                      </span>
+                    ) : (
+                      <Link
+                        href={`/${slug}/teacher/students/${s.id}`}
+                        className="block truncate font-medium text-foreground"
+                      >
+                        {s.fullName}
+                      </Link>
+                    )}
                     <div className="text-xs text-muted-foreground">
                       {signedUp(s.createdAt, timeZone)}
                       {s.phone ? ` · ${s.phone}` : ''}

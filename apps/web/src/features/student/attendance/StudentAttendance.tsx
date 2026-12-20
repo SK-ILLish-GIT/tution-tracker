@@ -330,7 +330,7 @@ export function StudentAttendance() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Attendance</h1>
+      <h1 className="text-3xl">Attendance</h1>
 
       {data === null || view === null ? (
         <Skeleton className="h-64 w-full rounded-2xl" />
@@ -356,10 +356,10 @@ export function StudentAttendance() {
                     setMore(false);
                   }}
                   className={cn(
-                    'shrink-0 rounded-full px-3 py-1 text-xs font-medium',
+                    'min-h-10 shrink-0 rounded-full border-2 px-3 py-1 text-sm font-bold',
                     batch === b.batchId
-                      ? 'bg-accent text-accent-foreground'
-                      : 'bg-muted text-muted-foreground',
+                      ? 'border-ink bg-skyblue'
+                      : 'border-border bg-card text-muted-foreground',
                   )}
                 >
                   {b.batchName}
@@ -368,10 +368,10 @@ export function StudentAttendance() {
             </div>
           )}
 
-          <Card className="flex items-center gap-4 p-4">
+          <Card className="flex items-center gap-4 bg-lavender p-5">
             <Ring percent={view.percent} warnBelow={data.warnBelow} size={64} />
             <div className="min-w-0 flex-1">
-              <div className="font-medium">
+              <div className="font-display text-xl font-semibold">
                 {view.held === 0
                   ? 'No classes marked yet'
                   : `${view.present} of ${view.held} classes`}
@@ -382,23 +382,32 @@ export function StudentAttendance() {
             </div>
           </Card>
 
-          <Trend entries={view.entries} warnBelow={data.warnBelow} />
-          <Calendar entries={view.entries} batch={batch} />
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+            <Trend entries={view.entries} warnBelow={data.warnBelow} />
+            <Calendar entries={view.entries} batch={batch} />
+          </div>
 
           <section aria-labelledby="recent-h" className="space-y-2">
-            <h2 id="recent-h" className="font-medium">
+            <h2 id="recent-h" className="text-xl">
               Recent classes
             </h2>
             {view.recent.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing yet.</p>
             ) : (
-              <ul className="divide-y rounded-2xl border bg-card">
+              <ul className="clay-card divide-y">
                 {(more ? view.recent.slice(0, 40) : view.recent.slice(0, 5)).map((r) => (
                   <li
                     key={r.sessionId}
                     className="flex items-center justify-between px-4 py-2.5 text-sm"
                   >
-                    <span>{formatSession(r.startsAt, timeZone)}</span>
+                    <span>
+                      {batch === 'all' && data.batches.length > 1 && (
+                        <span className="block font-bold">
+                          {data.batches.find((b) => b.batchId === r.batchId)?.batchName}
+                        </span>
+                      )}
+                      {formatSession(r.startsAt, timeZone)}
+                    </span>
                     <Badge variant={r.status === 'present' ? 'secondary' : 'destructive'}>
                       {r.status === 'present' ? 'Present' : 'Absent'}
                     </Badge>

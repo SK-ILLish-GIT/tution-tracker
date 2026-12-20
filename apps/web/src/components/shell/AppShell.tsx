@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { Brand } from '@/components/Brand';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
 import { basePath, isStaff } from '@/lib/paths';
@@ -71,7 +72,14 @@ export function AppShell({
     if (!inArea) router.replace(basePath(slug, user.role));
   }, [loading, user, institute, slug, inArea, router, switchTuition]);
 
-  if (loading || !user || user.role === 'person' || !institute || institute.slug !== slug || !inArea) {
+  if (
+    loading ||
+    !user ||
+    user.role === 'person' ||
+    !institute ||
+    institute.slug !== slug ||
+    !inArea
+  ) {
     return (
       <main className="mx-auto max-w-5xl p-6">
         <p role="status">Loading…</p>
@@ -89,13 +97,12 @@ export function AppShell({
         Skip to content
       </a>
 
-      <aside className="no-print hidden border-r bg-card md:block">
-        <div className="sticky top-0 flex h-screen flex-col gap-1 p-4">
-          <div className="mb-4 px-2">
-            <div className="text-lg font-bold text-primary">{APP_NAME}</div>
-            <div className="truncate text-sm text-muted-foreground">{institute.name}</div>
-          </div>
-          <nav aria-label="Main" className="flex flex-col gap-1">
+      <aside className="no-print hidden min-w-0 p-4 pr-1 md:block">
+        <div className="clay-panel sticky top-4 flex max-h-[calc(100dvh-2rem)] flex-col gap-5 overflow-y-auto px-3 py-5">
+          <Link href={base} className="flex px-2">
+            <Brand />
+          </Link>
+          <nav aria-label="Main" className="flex flex-col gap-2">
             {items.map(({ href, label, icon: Icon }) => {
               const active = isActive(pathname, base, href);
               return (
@@ -104,26 +111,32 @@ export function AppShell({
                   href={base + href}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent',
-                    active && 'bg-accent text-accent-foreground',
+                    'flex items-center gap-3 rounded-xl border-2 px-3 py-3 font-bold text-foreground transition-colors',
+                    active ? 'border-ink bg-skyblue' : 'border-transparent hover:bg-lavender',
                   )}
                 >
-                  <Icon className="h-4 w-4" /> {label}
+                  <Icon className="h-5 w-5" aria-hidden /> {label}
                 </Link>
               );
             })}
           </nav>
+          <div className="border-t px-2 pt-4">
+            <div className="truncate font-bold">{user.fullName}</div>
+            <div className="text-sm capitalize text-muted-foreground">{user.role}</div>
+          </div>
         </div>
       </aside>
 
       <div className="min-w-0">
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur">
+        <header className="no-print sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b-2 border-ink bg-card px-4 py-2 md:top-4 md:mx-6 md:mt-4 md:rounded-2xl md:border-2 md:shadow-[3px_3px_0_var(--shadow-ink)]">
           {area === 'student' ? (
             <TuitionSwitcher />
           ) : (
-            <div className="min-w-0 md:invisible">
-              <div className="font-bold text-primary">{APP_NAME}</div>
-              <div className="truncate text-xs text-muted-foreground">
+            <div className="min-w-0">
+              <div className="font-display text-xl font-semibold leading-tight md:hidden">
+                {APP_NAME}
+              </div>
+              <div className="truncate text-xs text-muted-foreground md:font-display md:text-xl md:font-semibold md:text-foreground">
                 {institute.name}
                 {user.roles && user.roles.length > 1 && (
                   <span className="ml-1 rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground">
@@ -133,14 +146,18 @@ export function AppShell({
               </div>
             </div>
           )}
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {area === 'staff' && <SearchSheet />}
             <NotificationBell />
             <ProfileMenu />
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-4 pb-28 pt-4 md:pb-10">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="mx-auto max-w-5xl px-4 pb-28 pt-6 md:px-6 md:pb-12 md:pt-8"
+        >
           <Banners />
           {children}
         </main>
@@ -148,7 +165,7 @@ export function AppShell({
 
       <nav
         aria-label="Main"
-        className="no-print fixed inset-x-0 bottom-0 z-30 flex border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t-2 border-ink bg-card px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {tabs.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, base, href);
@@ -158,8 +175,10 @@ export function AppShell({
               href={base + href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium',
-                active ? 'text-primary' : 'text-muted-foreground',
+                'my-1 flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border-2 text-[11px] font-extrabold min-[375px]:text-xs',
+                active
+                  ? 'border-ink bg-skyblue text-foreground'
+                  : 'border-transparent text-muted-foreground',
               )}
             >
               <Icon className="h-5 w-5" />

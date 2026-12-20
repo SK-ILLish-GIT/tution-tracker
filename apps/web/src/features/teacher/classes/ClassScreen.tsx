@@ -356,7 +356,7 @@ export function ClassScreen() {
       )}
 
       {showBar && (
-        <div className="fixed inset-x-0 bottom-14 z-30 flex gap-2 border-t bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 md:left-60">
+        <div className="fixed inset-x-0 bottom-[calc(3.625rem+env(safe-area-inset-bottom))] z-30 flex gap-3 border-t-2 border-ink bg-card p-3 md:bottom-0 md:left-60">
           {open ? (
             <>
               <Button

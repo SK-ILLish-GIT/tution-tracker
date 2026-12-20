@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { basePath } from '@/lib/paths';
-import { cn } from '@/lib/utils';
 
 type Door = 'student' | 'institute';
 
@@ -98,6 +97,7 @@ function LoginForm() {
 
   return (
     <AuthShell
+      title="Welcome back"
       footer={
         door === 'institute' ? (
           <>
@@ -111,19 +111,13 @@ function LoginForm() {
         )
       }
     >
-      <div role="group" aria-label="Sign in as" className="flex rounded-xl bg-muted p-1">
+      <div role="group" aria-label="Sign in as" className="clay-choice">
         {DOORS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             aria-pressed={door === id}
             onClick={() => pick(id)}
-            className={cn(
-              'flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium transition-colors',
-              door === id
-                ? 'bg-card text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
           >
             <Icon className="h-4 w-4" aria-hidden /> {label}
           </button>

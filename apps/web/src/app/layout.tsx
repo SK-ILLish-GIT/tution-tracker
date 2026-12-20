@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Fredoka, Nunito } from 'next/font/google';
 import { Providers } from '@/components/Providers';
 import { AuthProvider } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
@@ -12,11 +12,12 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+const nunito = Nunito({ subsets: ['latin'], variable: '--font-nunito', display: 'swap' });
+const fredoka = Fredoka({ subsets: ['latin'], variable: '--font-fredoka', display: 'swap' });
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
+    <html lang="en" className={`${nunito.variable} ${fredoka.variable}`} suppressHydrationWarning>
       <body className="font-sans">
         <Providers>
           <AuthProvider>{children}</AuthProvider>

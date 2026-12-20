@@ -1,6 +1,14 @@
 'use client';
 
-import { ChevronRight, ClipboardList, Receipt, UserPlus, Users } from 'lucide-react';
+import {
+  ChevronRight,
+  ClipboardList,
+  Receipt,
+  School,
+  UserPlus,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -47,15 +55,15 @@ export function AdminHome({ name }: { name: string }) {
   }, [request]);
 
   const base = `/${slug}/teacher`;
-  const row = (href: string, icon: React.ReactNode, title: string, hint: string, strong?: boolean) => (
-    <Link href={href} className="block">
-      <Card className="flex items-center gap-3 p-4 transition-colors hover:bg-accent/40">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground">
-          {icon}
+  const row = (href: string, Icon: LucideIcon, tint: string, title: string, hint: string) => (
+    <Link href={href} className="block rounded-2xl">
+      <Card className="flex h-full items-center gap-3 p-4 transition-colors hover:bg-accent lg:p-6">
+        <div className={`clay-icon ${tint}`}>
+          <Icon aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <div className={strong ? 'font-semibold' : 'font-medium'}>{title}</div>
-          <div className="text-sm text-muted-foreground">{hint}</div>
+          <h2 className="text-lg lg:text-xl">{title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
         </div>
         <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
       </Card>
@@ -63,33 +71,38 @@ export function AdminHome({ name }: { name: string }) {
   );
 
   return (
-    <div className="space-y-4">
-      <header>
-        <h1 className="text-2xl font-semibold">Hello, {name.split(' ')[0]}</h1>
-        <p className="text-sm text-muted-foreground">{institute?.name}</p>
+    <div className="space-y-6">
+      <header className="clay-panel flex items-center justify-between gap-4 bg-lavender p-5 lg:p-8">
+        <div>
+          <h1 className="text-3xl font-semibold lg:text-4xl">Hello, {name.split(' ')[0]}</h1>
+          <p className="mt-1 font-bold">{institute?.name}</p>
+        </div>
+        <span className="clay-icon rotate-6 bg-peach lg:h-16 lg:w-16">
+          <School aria-hidden />
+        </span>
       </header>
       <FormError message={error} />
       {!data && !error && <Skeleton className="h-64 w-full rounded-xl" />}
       {data && (
-        <div className="space-y-3">
+        <div className="grid gap-5 lg:grid-cols-2">
           {row(
             `${base}/batches/unassigned`,
-            <UserPlus className="h-5 w-5" aria-hidden />,
-            data.waiting > 0
-              ? `${data.waiting} waiting for your approval`
-              : 'No one is waiting',
+            UserPlus,
+            'bg-peach',
+            data.waiting > 0 ? `${data.waiting} waiting for your approval` : 'No one is waiting',
             data.waiting > 0 ? 'Approve or decline new students' : 'New students appear here',
-            data.waiting > 0,
           )}
           {row(
             `${base}/teachers`,
-            <Users className="h-5 w-5" aria-hidden />,
+            Users,
+            'bg-skyblue',
             `${data.teachers} ${data.teachers === 1 ? 'teacher' : 'teachers'} · ${data.batches} ${data.batches === 1 ? 'batch' : 'batches'}`,
             'Invite teachers and see who teaches what',
           )}
           {row(
             `${base}/fees`,
-            <Receipt className="h-5 w-5" aria-hidden />,
+            Receipt,
+            'bg-mint',
             `${formatMoney(data.fees.outstanding)} to collect`,
             `${formatMoney(data.fees.collectedThisMonth)} collected this month${
               data.fees.pendingClaims ? ` · ${data.fees.pendingClaims} payments to confirm` : ''
@@ -97,7 +110,8 @@ export function AdminHome({ name }: { name: string }) {
           )}
           {row(
             `${base}/notices`,
-            <ClipboardList className="h-5 w-5" aria-hidden />,
+            ClipboardList,
+            'bg-lavender',
             'Notices',
             'Write to everyone or to one batch',
           )}

@@ -23,7 +23,7 @@ export function WeekStrip({
   const startX = useRef<number | null>(null);
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="clay-card flex items-center gap-1 p-1 sm:p-3 lg:col-span-2">
       <button
         type="button"
         onClick={() => shift(-1)}
@@ -55,8 +55,8 @@ export function WeekStrip({
                 aria-pressed={key === selected}
                 aria-current={isToday ? 'date' : undefined}
                 className={cn(
-                  'flex w-full flex-col items-center gap-1 rounded-xl py-2 text-xs text-muted-foreground hover:bg-accent',
-                  key === selected && 'bg-accent text-accent-foreground',
+                  'flex w-full flex-col items-center gap-1 rounded-xl border-2 border-transparent py-2 text-xs font-bold text-muted-foreground hover:bg-accent',
+                  key === selected && 'border-ink bg-skyblue text-foreground hover:bg-skyblue',
                   isToday && key !== selected && 'ring-1 ring-primary',
                 )}
               >

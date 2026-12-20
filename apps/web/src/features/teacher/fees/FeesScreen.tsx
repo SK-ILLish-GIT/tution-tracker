@@ -72,7 +72,7 @@ export function FeesScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Fees</h1>
+      <h1 className="text-3xl">Fees</h1>
       {!handles && (
         <p className="text-sm text-muted-foreground">
           Fees are handled by the {handler === 'admin' ? 'admin' : 'teachers'}. You can look, but not
@@ -87,9 +87,9 @@ export function FeesScreen() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          <Card className="p-4">
-            <div className="text-xs text-muted-foreground">To collect</div>
-            <div className="text-xl font-semibold">{formatMoney(summary.outstanding)}</div>
+          <Card className="bg-lavender p-4">
+            <div className="text-sm font-bold">To collect</div>
+            <div className="break-words text-xl font-extrabold">{formatMoney(summary.outstanding)}</div>
             <div
               className={
                 summary.overdue > 0 ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
@@ -102,10 +102,10 @@ export function FeesScreen() {
                   : `${formatMoney(summary.overdue)} of it overdue`}
             </div>
           </Card>
-          <Card className="p-4">
-            <div className="text-xs text-muted-foreground">Collected this month</div>
-            <div className="text-xl font-semibold">{formatMoney(summary.collectedThisMonth)}</div>
-            <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden>
+          <Card className="bg-mint p-4">
+            <div className="text-sm font-bold">Collected this month</div>
+            <div className="break-words text-xl font-extrabold">{formatMoney(summary.collectedThisMonth)}</div>
+            <div className="mt-2 rounded-full border-2 border-ink bg-card" aria-hidden>
               <div className="h-1.5 rounded-full bg-success" style={{ width: `${paidShare}%` }} />
             </div>
           </Card>
