@@ -123,3 +123,37 @@ test('student reports payment, admin accepts it, student opens the receipt', asy
   await expect(page.getByText('UPI-E2E-001')).toBeVisible();
   await expect(page.getByRole('heading', { name: '₹1,500' })).toBeVisible();
 });
+
+test('super-admin filters analytics by tuition and dates, exports and resets', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/platform/login');
+  await page.getByLabel('Email', { exact: true }).fill('platform@example.test');
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('link', { name: 'Analytics' }).click();
+  const tuition = page.getByRole('combobox', { name: 'Tuition' });
+  const from = page.getByLabel('From', { exact: true });
+  const to = page.getByLabel('To', { exact: true });
+  const apply = page.getByRole('button', { name: 'Apply filters' });
+  const [id] = await tuition.selectOption({ label: 'e2e Classes · e2e' });
+  const day = await to.inputValue();
+  await from.fill(day);
+  await to.fill('2020-01-01');
+  await expect(apply).toBeDisabled();
+  await to.fill(day);
+  const report = page.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return url.pathname === '/api/v1/platform/analytics' &&
+      url.searchParams.get('instituteId') === id &&
+      url.searchParams.get('from') === day && url.searchParams.get('to') === day;
+  });
+  await apply.click();
+  expect((await report).ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'e2e Classes', exact: true })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download as CSV' }).click();
+  expect((await download).suggestedFilename()).toBe(`tuitioni-analytics-e2e-${day}-${day}.csv`);
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(tuition).toHaveValue('');
+  await expect(page.getByRole('heading', { name: 'All tuitions' })).toBeVisible();
+});

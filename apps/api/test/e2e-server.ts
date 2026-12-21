@@ -21,6 +21,12 @@ const admin = new pg.Client({ connectionString: url('postgres', 'postgres') });
 async function fixtures(ctx: TestCtx) {
   const { instituteId } = await registerTeacher(ctx, 'e2e');
   const pool = ctx.db.platform;
+  await pool.query(
+    `INSERT INTO platform_admin (email, password_hash, name)
+     SELECT 'platform@example.test', password_hash, 'Platform tester' FROM app_user
+      WHERE institute_id = $1 AND role = 'admin'`,
+    [instituteId],
+  );
   // Deliberately different from platform IST, process UTC and the browser timezone.
   await pool.query(
     `UPDATE institute SET approval_status = 'approved', timezone = 'Asia/Kathmandu',
