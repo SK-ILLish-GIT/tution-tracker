@@ -197,8 +197,9 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
         }
         const { rows } = await c.query<{ id: string }>(
           `INSERT INTO enrollment (institute_id, batch_id, student_id, fee_override,
-                                   discount_amount, fee_note, enrolled_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+                                   discount_amount, fee_note, enrolled_by, joined_on)
+           SELECT $1, $2, $3, $4, $5, $6, $7, (now() AT TIME ZONE i.timezone)::date
+             FROM institute i WHERE i.id = $1 RETURNING id`,
           [
             tenantId,
             batchId,
@@ -400,6 +401,8 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
         if (target.rows[0].status !== 'active') {
           throw badRequest('BATCH_ARCHIVED', 'The target batch is archived');
         }
+        // A transfer out of an archived batch can take up a new seat.
+        await assertPlanRoom(c, tenantId, { student: old.student_id });
         await c.query(
           "UPDATE enrollment SET status = 'transferred', left_on = (now() AT TIME ZONE (SELECT timezone FROM institute WHERE id = app_current_institute()))::date, credit_balance = 0 WHERE id = $1",
           [id],
@@ -408,8 +411,8 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
           // The student keeps paying the old batch for this month, so billing in the new batch
           // starts next month, and no second admission fee is charged.
           `INSERT INTO enrollment (institute_id, batch_id, student_id, credit_balance, enrolled_by,
-                                   first_invoice_period)
-           SELECT $1, $2, $3, $4, $5,
+                                   joined_on, first_invoice_period)
+           SELECT $1, $2, $3, $4, $5, (now() AT TIME ZONE i.timezone)::date,
                   (date_trunc('month', now() AT TIME ZONE i.timezone) + interval '1 month')::date
              FROM institute i WHERE i.id = $1
            RETURNING id`,

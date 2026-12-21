@@ -78,8 +78,8 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
               (SELECT count(*)::int FROM app_user u WHERE u.institute_id = i.id AND u.status = 'active'
                   AND (u.role = 'teacher' OR (u.role = 'admin' AND u.also_teaches))) AS teachers,
               (SELECT count(*)::int FROM batch b WHERE b.institute_id = i.id) AS batches,
-              (SELECT count(DISTINCT e.student_id)::int FROM enrollment e
-                WHERE e.institute_id = i.id AND e.status = 'active') AS "activeStudents",
+              (SELECT count(DISTINCT e.student_id)::int FROM enrollment e JOIN batch b ON b.id = e.batch_id
+                WHERE e.institute_id = i.id AND e.status = 'active' AND b.status = 'active') AS "activeStudents",
               sub.custom_price_override AS "customPrice", sub.plan_name AS "planName",
               (SELECT u.full_name FROM app_user u WHERE u.institute_id = i.id AND u.role = 'admin'
                 ORDER BY u.created_at LIMIT 1) AS "ownerName",
@@ -88,8 +88,9 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
               (SELECT coalesce(sum(p.amount - (SELECT coalesce(sum(x.amount), 0) FROM platform_payment x
                                                 WHERE x.platform_invoice_id = p.id)), 0)::bigint
                  FROM platform_invoice p WHERE p.institute_id = i.id AND p.status = 'due') AS owes,
-              (SELECT max(current_date - p.due_date)::int FROM platform_invoice p
-                WHERE p.institute_id = i.id AND p.status = 'due' AND p.due_date < current_date) AS "overdueDays"
+              (SELECT max((now() AT TIME ZONE i.timezone)::date - p.due_date)::int FROM platform_invoice p
+                WHERE p.institute_id = i.id AND p.status = 'due'
+                  AND p.due_date < (now() AT TIME ZONE i.timezone)::date) AS "overdueDays"
          FROM institute i
          LEFT JOIN institute_subscription sub ON sub.institute_id = i.id
         WHERE ($1::text IS NULL OR i.approval_status = $1)
@@ -137,8 +138,10 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
                 WHERE date_trunc('month', received_on) = date_trunc('month', current_date))::bigint AS collected,
               (SELECT coalesce(sum(p.amount - (SELECT coalesce(sum(x.amount), 0) FROM platform_payment x
                                                 WHERE x.platform_invoice_id = p.id)), 0)
-                 FROM platform_invoice p WHERE p.status = 'due' AND p.due_date < current_date)::bigint AS overdue,
-              (SELECT count(*)::int FROM platform_invoice WHERE status = 'due' AND due_date < current_date) AS overdue_count`,
+                 FROM platform_invoice p JOIN institute i ON i.id = p.institute_id
+                WHERE p.status = 'due' AND p.due_date < (now() AT TIME ZONE i.timezone)::date)::bigint AS overdue,
+              (SELECT count(*)::int FROM platform_invoice p JOIN institute i ON i.id = p.institute_id
+                WHERE p.status = 'due' AND p.due_date < (now() AT TIME ZONE i.timezone)::date) AS overdue_count`,
     );
     const m = money.rows[0]!;
     const attention = approved
@@ -187,8 +190,9 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     const invoices = await app.db.platform.query(
       `SELECT p.id, p.period::text, p.active_student_count AS students, p.amount, p.status, p.due_date::text AS "dueDate",
               coalesce((SELECT sum(x.amount) FROM platform_payment x WHERE x.platform_invoice_id = p.id), 0)::bigint AS paid,
-              (p.status = 'due' AND p.due_date < current_date) AS overdue
-         FROM platform_invoice p WHERE p.institute_id = $1 ORDER BY p.period DESC LIMIT 12`,
+              (p.status = 'due' AND p.due_date < (now() AT TIME ZONE i.timezone)::date) AS overdue
+         FROM platform_invoice p JOIN institute i ON i.id = p.institute_id
+        WHERE p.institute_id = $1 ORDER BY p.period DESC LIMIT 12`,
       [id],
     );
     const activity = await app.db.platform.query(

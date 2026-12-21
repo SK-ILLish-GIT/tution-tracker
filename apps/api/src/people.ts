@@ -81,6 +81,7 @@ export interface PersonRow {
   view_as: string | null;
   slug: string;
   institute_name: string;
+  timezone: string;
   approval_status: string;
   institute_status: string;
   fees_handled_by: string;
@@ -88,7 +89,7 @@ export interface PersonRow {
 
 const SELECT = `
   SELECT u.id, u.institute_id, u.email, u.full_name, u.password_hash, u.person_id, u.role, u.also_teaches, u.view_as,
-         i.slug, i.name AS institute_name, i.approval_status, i.status AS institute_status, i.fees_handled_by
+         i.slug, i.name AS institute_name, i.timezone, i.approval_status, i.status AS institute_status, i.fees_handled_by
     FROM app_user u JOIN institute i ON i.id = u.institute_id`;
 
 /** Active rows (any role) with this email in tuitions that are not closed. Used for teacher sign-in. */

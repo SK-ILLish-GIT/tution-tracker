@@ -45,7 +45,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
       if (!row || !canActAs(row, role)) throw forbidden('NOT_YOUR_VIEW', 'You do not have that view');
       await c.query('UPDATE app_user SET view_as = $2 WHERE id = $1', [row.id, role]);
       const i = await c.query<SessionInstitute>(
-        'SELECT id, slug, name, approval_status, status, fees_handled_by FROM institute WHERE id = $1',
+        'SELECT id, slug, name, timezone, approval_status, status, fees_handled_by FROM institute WHERE id = $1',
         [tenant.id],
       );
       return { user: { ...row, view_as: role }, institute: i.rows[0]! };
@@ -186,10 +186,11 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
       approval_status: string;
       status: string;
       fees_handled_by: string;
+      timezone: string;
       closed_at: Date | null;
       ok: boolean;
     }>(
-      `SELECT s.id, s.institute_id, i.name, i.slug, i.approval_status, i.status, i.fees_handled_by, i.closed_at,
+      `SELECT s.id, s.institute_id, i.name, i.slug, i.timezone, i.approval_status, i.status, i.fees_handled_by, i.closed_at,
               (s.used_at IS NULL AND s.revoked_at IS NULL AND s.expires_at > now()) AS ok
          FROM staff_invite s JOIN institute i ON i.id = s.institute_id
         WHERE s.token_hash = $1`,
@@ -251,6 +252,7 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
         id: inv.institute_id,
         slug: inv.slug,
         name: inv.name,
+        timezone: inv.timezone,
         approval_status: inv.approval_status,
         status: inv.status,
         fees_handled_by: inv.fees_handled_by,

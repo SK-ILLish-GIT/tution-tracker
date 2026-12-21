@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ export interface Invoice {
   paid: number;
   remaining: number;
   dueDate: string;
+  daysUntilDue: number;
   status: string;
   overdue: boolean;
   student: { id: string; fullName: string };
@@ -62,7 +64,7 @@ export function InvoiceSheet({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [data, setData] = useState<{ invoice: Invoice; payments: Payment[] } | null>(null);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,13 +120,7 @@ export function InvoiceSheet({
 
   const inv = data?.invoice;
   const open = inv && inv.status !== 'paid' && inv.status !== 'void';
-  const daysLate =
-    inv && inv.overdue
-      ? Math.max(
-          1,
-          Math.round((Date.now() - new Date(`${inv.dueDate}T00:00:00`).getTime()) / 86400000),
-        )
-      : 0;
+  const daysLate = inv?.overdue ? -inv.daysUntilDue : 0;
 
   return (
     <Sheet open={invoiceId !== null} onOpenChange={(v) => !v && onClose()}>
@@ -243,7 +239,7 @@ export function InvoiceSheet({
                       id="pdate"
                       name="receivedOn"
                       type="date"
-                      defaultValue={new Date().toLocaleDateString('en-CA')}
+                      defaultValue={dateKey(timeZone)}
                     />
                   </div>
                   <div className="space-y-1.5">

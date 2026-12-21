@@ -50,3 +50,15 @@ export function describeError(err: unknown): string {
   }
   return 'Could not reach the server. Please try again.';
 }
+
+// For pickers that need the complete set (e.g. bulk assignment across pages).
+export async function allPages<T>(
+  fetchPage: (page: number) => Promise<{ items: T[]; total: number }>,
+): Promise<T[]> {
+  const result: T[] = [];
+  for (let page = 1; ; page++) {
+    const { items, total } = await fetchPage(page);
+    result.push(...items);
+    if (!items.length || result.length >= total) return result;
+  }
+}

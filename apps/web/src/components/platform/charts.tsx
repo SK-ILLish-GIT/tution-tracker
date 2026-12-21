@@ -13,6 +13,11 @@ export function shortMonth(month: string, withYear = false): string {
 
 function Axis({ months }: { months: string[] }) {
   if (months.length === 0) return null;
+  if (months.length === 1) return (
+    <div className="mt-1 text-center text-[11px] text-muted-foreground" aria-hidden>
+      {shortMonth(months[0]!, true)}
+    </div>
+  );
   return (
     <div className="mt-1 flex justify-between text-[11px] text-muted-foreground" aria-hidden>
       <span>{shortMonth(months[0]!, true)}</span>
@@ -38,7 +43,8 @@ export function PairedBars({
 }) {
   const max = Math.max(1, ...a, ...b);
   const slot = (W - PAD * 2) / months.length;
-  const bar = Math.max(2, Math.min(14, slot / 2 - 2));
+  const gap = Math.min(1, slot / 10);
+  const bar = Math.min(14, slot / 2 - 2 * gap);
   const y = (v: number) => H - PAD - (v / max) * (H - PAD * 2);
   return (
     <div>
@@ -50,8 +56,8 @@ export function PairedBars({
           return (
             <g key={m}>
               <title>{`${shortMonth(m, true)}: ${a[i] !== undefined ? format(a[i]!) : ''} billed, ${b[i] !== undefined ? format(b[i]!) : ''} received`}</title>
-              <rect x={x - bar - 1} y={y(a[i] ?? 0)} width={bar} height={H - PAD - y(a[i] ?? 0)} rx={2} className="fill-muted-foreground/40" />
-              <rect x={x + 1} y={y(b[i] ?? 0)} width={bar} height={H - PAD - y(b[i] ?? 0)} rx={2} className="fill-primary" />
+              <rect x={x - bar - gap} y={y(a[i] ?? 0)} width={bar} height={H - PAD - y(a[i] ?? 0)} rx={2} className="fill-muted-foreground/40" />
+              <rect x={x + gap} y={y(b[i] ?? 0)} width={bar} height={H - PAD - y(b[i] ?? 0)} rx={2} className="fill-primary" />
             </g>
           );
         })}
@@ -75,7 +81,7 @@ export function Line({
 }) {
   const max = Math.max(1, ...values);
   const step = values.length > 1 ? (W - PAD * 2) / (values.length - 1) : 0;
-  const pts = values.map((v, i) => [PAD + step * i, H - PAD - (v / max) * (H - PAD * 2)] as const);
+  const pts = values.map((v, i) => [values.length === 1 ? W / 2 : PAD + step * i, H - PAD - (v / max) * (H - PAD * 2)] as const);
   const path = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   return (
     <div>

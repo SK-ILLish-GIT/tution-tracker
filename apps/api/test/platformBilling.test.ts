@@ -627,6 +627,24 @@ const NAMED = [
 ];
 
 describe('choosing a plan', () => {
+  it('releases archived seats for plan selection and enrollment without changing the monthly peak', async () => {
+    await withSlabs(NAMED, async () => {
+      const { t, batchId, enrollments } = await teacherWithStudents(3);
+      await call('POST', `/batches/${batchId}/archive`, t.token);
+      const view = (await call('GET', '/institute/billing', t.adminToken)).json();
+      expect(view.usage.students).toBe(0);
+      expect(view.thisMonth.activeStudents).toBe(3);
+      const plan = await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Solo Basic' });
+      expect(plan.statusCode).toBe(200);
+      const next = (await createBatch(ctx, t.token, { name: 'Next term' })).json().batch.id;
+      for (const { studentId } of enrollments.slice(0, 2)) {
+        expect((await call('POST', `/batches/${next}/enrollments`, t.token, { studentId })).statusCode).toBe(201);
+      }
+      const over = await call('POST', `/enrollments/${enrollments[2]!.enrollmentId}/transfer`, t.token, { toBatchId: next });
+      expect(over.json().error.code).toBe('PLAN_LIMIT');
+    });
+  });
+
   it('shows each plan by name, and which ones fit today', async () => {
     await withSlabs(NAMED, async () => {
       const { t } = await teacherWithStudents(3);

@@ -1,6 +1,16 @@
 'use client';
 
-import { Check, MessageCircle, Phone } from 'lucide-react';
+import { clock, weekdayTime } from '@/lib/dates';
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Flame,
+  MessageCircle,
+  Phone,
+  Wallet,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -38,15 +48,14 @@ interface Invoice {
   amountDue: number;
   remaining: number;
   dueDate: string;
+  daysUntilDue: number;
   status: string;
   overdue: boolean;
   pendingClaim: { id: string } | null;
 }
 
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const shortDate = (d: string) =>
-  new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  new Date(d).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 const digits = (p: string) => p.replace(/\D/g, '');
 
 function countdown(iso: string, now: number): string {
@@ -70,7 +79,7 @@ function Hero({
   laterText: string | null;
   onCheckedIn: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const now = Date.now();
@@ -95,11 +104,11 @@ function Hero({
     return (
       <section
         aria-label="Check in"
-        className="flex h-full flex-col justify-between rounded-2xl bg-success p-4 text-primary-foreground"
+        className="clay-panel flex h-full flex-col justify-center gap-5 bg-mint p-4"
       >
         <div>
           <div className="text-xs font-medium opacity-90">Live now</div>
-          <div className="text-lg font-semibold leading-tight">{cls.batchName}</div>
+          <h2 className="text-2xl">{cls.batchName}</h2>
           <div className="text-xs opacity-90">Enter the code your teacher is showing</div>
         </div>
         <OtpBoxes
@@ -116,7 +125,7 @@ function Hero({
   }
   if (cls) {
     return (
-      <section className="flex h-full flex-col justify-center rounded-2xl bg-success p-5 text-primary-foreground">
+      <section className="clay-panel flex h-full flex-col justify-center bg-mint p-5">
         <div className="flex items-center gap-2 text-lg font-semibold">
           <Check className="h-5 w-5" aria-hidden /> You’re in
         </div>
@@ -129,14 +138,14 @@ function Hero({
   }
   if (upcoming) {
     return (
-      <section className="flex h-full flex-col justify-between rounded-2xl bg-primary p-5 text-primary-foreground">
-        <div className="flex justify-between text-xs font-medium opacity-90">
+      <section className="clay-panel flex h-full flex-col justify-between gap-4 bg-skyblue p-5">
+        <div className="flex justify-between text-sm font-bold">
           <span>Next class</span>
           <span>{countdown(upcoming.startsAt, now)}</span>
         </div>
         <div>
-          <div className="text-xl font-semibold">{upcoming.batchName}</div>
-          <div className="text-sm opacity-90">{clock(upcoming.startsAt)}</div>
+          <h2 className="text-2xl">{upcoming.batchName}</h2>
+          <div className="text-sm opacity-90">{clock(upcoming.startsAt, timeZone)}</div>
         </div>
         <div className="text-xs opacity-90">
           The code boxes appear here when your teacher starts check-in.
@@ -145,21 +154,26 @@ function Hero({
     );
   }
   return (
-    <Card className="flex h-full flex-col justify-center p-5">
-      {doneToday ? (
-        <>
-          <h2 className="font-semibold">
-            {doneToday.myStatus === 'present'
-              ? 'You were present today ✓'
-              : 'Today’s classes are over'}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{doneToday.batchName}</p>
-        </>
-      ) : (
-        <h2 className="font-semibold">No classes today</h2>
-      )}
-      {laterText && <p className="mt-1 text-sm text-muted-foreground">{laterText}</p>}
-    </Card>
+    <div className="clay-panel flex h-full items-center gap-4 bg-lavender p-5">
+      <span className="clay-icon -rotate-6 bg-peach">
+        <CalendarDays aria-hidden />
+      </span>
+      <div>
+        {doneToday ? (
+          <>
+            <h2 className="text-xl">
+              {doneToday.myStatus === 'present'
+                ? 'You were present today ✓'
+                : 'Today’s classes are over'}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">{doneToday.batchName}</p>
+          </>
+        ) : (
+          <h2 className="text-xl">No classes today</h2>
+        )}
+        {laterText && <p className="mt-1 text-sm text-muted-foreground">{laterText}</p>}
+      </div>
+    </div>
   );
 }
 
@@ -167,7 +181,7 @@ function Hero({
 // who to call.
 export function StudentHome({ name }: { name: string }) {
   const { slug } = useParams<{ slug: string }>();
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const base = `/${slug}/student`;
   const { batches, nextClass } = useBatches();
   const [today, setToday] = useState<TodayClass[] | null>(null);
@@ -211,7 +225,7 @@ export function StudentHome({ name }: { name: string }) {
     .sort((a, b) => a[1].localeCompare(b[1]))[0];
   const laterText =
     !live && !upcoming && later
-      ? `Next: ${batches?.find((b) => b.id === later[0])?.name ?? 'class'}, ${new Date(later[1]).toLocaleString('en-IN', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`
+      ? `Next: ${batches?.find((b) => b.id === later[0])?.name ?? 'class'}, ${weekdayTime(later[1], timeZone, 'long')}`
       : null;
 
   const held = (att?.batches ?? []).reduce((n, b) => n + b.held, 0);
@@ -224,33 +238,28 @@ export function StudentHome({ name }: { name: string }) {
   const next = [...open$].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
   const owed = open$.reduce((n, i) => n + i.remaining, 0);
   const overdue = open$.some((i) => i.overdue);
-  const daysLeft = next
-    ? Math.round((new Date(`${next.dueDate}T00:00:00`).getTime() - now) / 86400000)
-    : 99;
+  const daysLeft = next?.daysUntilDue ?? 99;
   const waiting = open$.some((i) => i.pendingClaim);
-  const tone = overdue
-    ? 'bg-destructive/10 text-destructive'
-    : daysLeft <= 3
-      ? 'bg-warning/10 text-warning'
-      : 'bg-muted text-foreground';
+  const tone = overdue ? 'bg-peach' : daysLeft <= 3 ? 'bg-amber-100 dark:bg-amber-950' : 'bg-mint';
 
   const loading = today === null || att === null || invoices === null;
   const phone = att?.teacher.phone;
 
   return (
-    <div className="space-y-5">
-      <header>
-        <p className="text-sm text-muted-foreground">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <header className="lg:col-span-2">
+        <p className="text-sm font-bold text-muted-foreground">
           {new Date().toLocaleDateString('en-IN', {
+            timeZone,
             weekday: 'long',
             day: 'numeric',
             month: 'long',
           })}
         </p>
-        <h1 className="text-2xl font-semibold">Hi, {name.split(' ')[0]}</h1>
+        <h1 className="mt-1 text-3xl lg:text-4xl">Hi, {name.split(' ')[0]}</h1>
       </header>
 
-      <div className="h-44">
+      <div className="min-h-32 lg:row-span-2">
         {loading ? (
           <Skeleton className="h-full w-full rounded-2xl" />
         ) : (
@@ -264,7 +273,7 @@ export function StudentHome({ name }: { name: string }) {
         )}
       </div>
 
-      <div className="h-[5.5rem]">
+      <div className="min-h-24">
         {loading ? (
           <Skeleton className="h-full w-full rounded-xl" />
         ) : (
@@ -272,49 +281,56 @@ export function StudentHome({ name }: { name: string }) {
             <Card className="flex h-full items-center gap-4 p-4 hover:bg-accent">
               <Ring percent={percent} warnBelow={att?.warnBelow} />
               <div className="min-w-0 flex-1">
-                <div className="font-medium">Attendance</div>
+                <h2 className="text-lg">Attendance</h2>
                 <div className="text-xs text-muted-foreground">
                   {held === 0 ? 'No classes marked yet' : `${present} of ${held} classes`}
                 </div>
                 {att && att.streak >= 2 && (
-                  <div className="mt-0.5 text-xs font-medium text-primary">
-                    🔥 {att.streak} in a row
+                  <div className="mt-0.5 flex items-center gap-1 text-xs font-bold text-primary">
+                    <Flame className="h-4 w-4" aria-hidden /> {att.streak} in a row
                   </div>
                 )}
               </div>
+              <ChevronRight className="h-5 w-5" aria-hidden />
             </Card>
           </Link>
         )}
       </div>
 
-      <div className="h-[4.5rem]">
+      <div className="min-h-20">
         {loading ? (
           <Skeleton className="h-full w-full rounded-xl" />
         ) : (
           <Link
             href={`${base}/fees`}
-            className={cn('flex h-full flex-col justify-center rounded-xl px-4', tone)}
+            className={cn('clay-card flex h-full items-center gap-4 p-4 hover:bg-accent', tone)}
           >
-            {open$.length === 0 ? (
-              <span className="text-sm font-medium">Fees: all paid ✓</span>
-            ) : (
-              <>
-                <span className="text-sm font-semibold">
-                  {formatMoney(owed)} {overdue ? 'overdue' : `due ${shortDate(next!.dueDate)}`}
-                </span>
-                <span className="text-xs opacity-90">
-                  {waiting
-                    ? 'Your payment is waiting for your teacher to confirm'
-                    : 'Tap to see fees or tell your teacher you paid'}
-                </span>
-              </>
-            )}
+            <span className="clay-icon bg-card">
+              <Wallet aria-hidden />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              {open$.length === 0 ? (
+                <span className="text-sm font-medium">Fees: all paid ✓</span>
+              ) : (
+                <>
+                  <span className="font-bold">
+                    {formatMoney(owed)} {overdue ? 'overdue' : `due ${shortDate(next!.dueDate)}`}
+                  </span>
+                  <span className="text-xs opacity-90">
+                    {waiting
+                      ? 'Your payment is waiting for your teacher to confirm'
+                      : 'Tap to see fees or tell your teacher you paid'}
+                  </span>
+                </>
+              )}
+            </div>
+            <ChevronRight className="h-5 w-5" aria-hidden />
           </Link>
         )}
       </div>
 
-      <section aria-labelledby="my-batches">
-        <h2 id="my-batches" className="mb-2 font-semibold">
+      <section aria-labelledby="my-batches" className="mt-2 lg:col-span-2">
+        <h2 id="my-batches" className="mb-3 text-xl">
           Your batches
         </h2>
         {batches === null ? (
@@ -324,18 +340,23 @@ export function StudentHome({ name }: { name: string }) {
             You are not in any batch yet. Your teacher will add you.
           </Card>
         ) : (
-          <ul className="space-y-3">
+          <ul className="grid gap-4 lg:grid-cols-2">
             {batches.map((b) => (
               <li key={b.id}>
-                <Card className="p-4">
-                  <div className="font-medium">{b.name}</div>
+                <Card className="h-full p-5">
+                  <h3 className="mb-3 flex items-center gap-3 text-lg">
+                    <span className="clay-icon h-10 w-10 rounded-xl bg-skyblue">
+                      <BookOpen className="h-5 w-5" aria-hidden />
+                    </span>
+                    {b.name}
+                  </h3>
                   <div className="text-xs text-muted-foreground">
                     {scheduleText(b.schedule)}
                     {b.location ? ` · ${b.location}` : ''}
                   </div>
-                  <div className="mt-1 text-xs text-muted-foreground">
+                  <div className="mt-1 text-sm font-bold">
                     {nextClass[b.id]
-                      ? `Next: ${new Date(nextClass[b.id]!).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+                      ? `Next: ${weekdayTime(nextClass[b.id]!, timeZone)}`
                       : 'No upcoming class'}
                   </div>
                   {phone && (

@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -51,18 +52,22 @@ const digits = (p: string) => p.replace(/\D/g, '');
 // One student on one screen: contact, each batch's attendance, and what they owe or have paid.
 export function StudentProfile() {
   const { slug, id } = useParams<{ slug: string; id: string }>();
-  const { request, institute, user } = useAuth();
+  const { request, institute, user, timeZone } = useAuth();
   const [p, setP] = useState<Profile | null>(null);
+  const [error, setError] = useState<string | null>(null);
   // Taking a student out of the tuition is the admin's call.
   const canWrite =
     user?.role === 'admin' && institute?.approvalStatus === 'approved' && institute.status === 'active';
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = dateKey(timeZone);
 
   const load = useCallback(async () => {
     try {
+      setError(null);
       setP(await request<Profile>(`/students/${id}/profile`));
     } catch (err) {
-      toast.error(describeError(err));
+      const msg = describeError(err);
+      setError(msg);
+      toast.error(msg);
     }
   }, [request, id]);
   useEffect(() => {
@@ -86,6 +91,19 @@ export function StudentProfile() {
     }
   }
 
+  if (error && !p) {
+    return (
+      <div className="space-y-4">
+        <Link
+          href={`/${slug}/teacher/batches`}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden /> Batches
+        </Link>
+        <Card className="p-5 text-sm text-muted-foreground">{error}</Card>
+      </div>
+    );
+  }
   if (!p) return <Skeleton className="h-64 w-full rounded-xl" />;
   const s = p.student;
   const owed = p.invoices

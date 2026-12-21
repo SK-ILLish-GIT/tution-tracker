@@ -1,5 +1,6 @@
 'use client';
 
+import { weekdayTime } from '@/lib/dates';
 import { ChevronRight, Plus, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -34,7 +35,7 @@ interface Overview {
 // Every batch as a card, and a nudge for new signups. Search lives in the top bar.
 export function BatchesScreen() {
   const { slug } = useParams<{ slug: string }>();
-  const { request, user, institute } = useAuth();
+  const { request, user, institute, timeZone } = useAuth();
   const isAdmin = user?.role === 'admin';
   // Nothing can be created until the platform team has approved the tuition (or while it is read-only).
   const blocked =
@@ -83,9 +84,9 @@ export function BatchesScreen() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Batches</h1>
+      <h1 className="text-3xl">Batches</h1>
 
-      <div className="flex gap-2" role="group" aria-label="Show">
+      <div className="clay-choice max-w-xs" role="group" aria-label="Show">
         {[
           ['Active', (batches ?? []).filter((b) => b.status === 'active').length, false],
           ['Archived', (batches ?? []).filter((b) => b.status === 'archived').length, true],
@@ -95,12 +96,6 @@ export function BatchesScreen() {
             type="button"
             aria-pressed={showArchived === arch}
             onClick={() => setShowArchived(arch as boolean)}
-            className={cn(
-              'rounded-full px-3 py-1 text-xs font-medium',
-              showArchived === arch
-                ? 'bg-accent text-accent-foreground'
-                : 'bg-muted text-muted-foreground',
-            )}
           >
             {label} {batches ? String(n) : ''}
           </button>
@@ -115,7 +110,7 @@ export function BatchesScreen() {
       {waiting + asking > 0 && (
         <Link
           href={`${base}/batches/unassigned`}
-          className="flex items-center gap-3 rounded-2xl bg-accent px-4 py-3 text-accent-foreground"
+          className="clay-card flex items-center gap-3 bg-lavender px-4 py-4 hover:bg-skyblue"
         >
           <UserPlus className="h-5 w-5" aria-hidden />
           <span className="flex-1 text-sm font-medium">
@@ -142,12 +137,12 @@ export function BatchesScreen() {
           </Card>
         )
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid gap-5 lg:grid-cols-2">
           {visible.map((b) => (
             <li key={b.id}>
               <Link
                 href={`${base}/batches/${b.id}`}
-                className="block h-full rounded-2xl border bg-card p-4 text-foreground hover:bg-accent"
+                className="clay-card block h-full p-5 hover:bg-accent"
               >
                 {(() => {
                   const o = overview[b.id];
@@ -166,7 +161,7 @@ export function BatchesScreen() {
                   return (
                     <>
                       <div className="flex items-start justify-between gap-2">
-                        <div className="font-medium">{b.name}</div>
+                        <h2 className="text-lg">{b.name}</h2>
                         {chip && (
                           <span
                             className={cn(
@@ -186,14 +181,14 @@ export function BatchesScreen() {
                           Teacher: {b.teacher.name}
                         </div>
                       )}
-                      <div className="mt-3 text-sm">
+                      <div className="mt-3 border-t pt-3 text-sm font-bold">
                         {b.activeStudents} student{b.activeStudents === 1 ? '' : 's'}
                         <span className="text-muted-foreground">
                           {' · '}
                           {b.status === 'archived'
                             ? 'Archived'
                             : o?.nextClassAt
-                              ? `Next ${new Date(o.nextClassAt).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+                              ? `Next ${weekdayTime(o.nextClassAt, timeZone)}`
                               : 'No upcoming class'}
                         </span>
                       </div>

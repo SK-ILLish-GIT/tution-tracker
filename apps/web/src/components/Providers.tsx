@@ -8,7 +8,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
-      <Toaster richColors closeButton />
+      <Toaster
+        richColors
+        closeButton
+        mobileOffset={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
+      />
     </ThemeProvider>
   );
 }

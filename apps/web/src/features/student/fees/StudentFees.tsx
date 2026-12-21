@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -82,7 +83,7 @@ function PaySheet({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const [id, setId] = useState<string | null>(initialId);
   const [method, setMethod] = useState('upi');
   const [amount, setAmount] = useState('');
@@ -192,7 +193,7 @@ function PaySheet({
                 name="paidOn"
                 type="date"
                 required
-                defaultValue={new Date().toLocaleDateString('en-CA')}
+                defaultValue={dateKey(timeZone)}
               />
             </div>
             <div className="space-y-1.5">
@@ -247,15 +248,15 @@ export function StudentFees() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Fees</h1>
+      <h1 className="text-3xl">Fees</h1>
 
       {data === null ? (
         <Skeleton className="h-36 w-full rounded-2xl" />
       ) : (
-        <Card className="space-y-3 p-5">
+        <Card className="flex flex-col gap-4 bg-lavender p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="text-xs text-muted-foreground">You owe</div>
-            <div className="text-3xl font-semibold">{formatMoney(owed)}</div>
+            <div className="text-sm font-bold">You owe</div>
+            <div className="text-3xl font-extrabold">{formatMoney(owed)}</div>
             <div className={cn('text-xs', overdue ? 'text-destructive' : 'text-muted-foreground')}>
               {owed === 0
                 ? 'Nothing to pay right now'
@@ -272,7 +273,7 @@ export function StudentFees() {
             )}
           </div>
           {canPay.length > 0 && (
-            <Button size="lg" className="w-full" onClick={() => setPaying(canPay[0]!.id)}>
+            <Button size="lg" className="w-full sm:w-auto" onClick={() => setPaying(canPay[0]!.id)}>
               I paid
             </Button>
           )}
@@ -285,7 +286,7 @@ export function StudentFees() {
       )}
 
       <section aria-labelledby="hist" className="space-y-2">
-        <h2 id="hist" className="font-semibold">
+        <h2 id="hist" className="text-xl">
           History
         </h2>
         {data === null ? (
@@ -295,7 +296,7 @@ export function StudentFees() {
             No fees yet. They appear once you are in a batch.
           </Card>
         ) : (
-          <ul className="divide-y rounded-2xl border bg-card">
+          <ul className="clay-card divide-y">
             {invoices.map((i) => {
               const chip = chipFor(i);
               const receipt = i.payments[0];
@@ -303,7 +304,7 @@ export function StudentFees() {
                 <li key={i.id} className="space-y-1 px-4 py-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">{label(i)}</div>
+                      <div className="text-sm font-bold">{label(i)}</div>
                       <div className="text-xs text-muted-foreground">
                         {formatMoney(i.amountDue)}
                         {i.paid > 0 && i.status !== 'paid'

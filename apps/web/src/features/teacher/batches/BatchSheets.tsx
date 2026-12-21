@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import { BookPlus, UserPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -44,7 +45,7 @@ export function BatchSheets({
 }) {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const { request, user } = useAuth();
+  const { request, user, timeZone } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [teachers, setTeachers] = useState<{ value: string; label: string }[]>([]);
   const [teacherId, setTeacherId] = useState<string | null>(null);
@@ -210,7 +211,7 @@ export function BatchSheets({
                 name="startDate"
                 type="date"
                 required
-                defaultValue={new Date().toLocaleDateString('en-CA')}
+                defaultValue={dateKey(timeZone)}
               />
             </div>
             {isAdmin && (

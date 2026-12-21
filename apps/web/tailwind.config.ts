@@ -7,9 +7,18 @@ const config: Config = {
   theme: {
     container: { center: true, padding: '1rem', screens: { '2xl': '1280px' } },
     extend: {
-      fontFamily: { sans: ['var(--font-inter)', 'system-ui', 'sans-serif'] },
+      fontFamily: {
+        sans: ['var(--font-nunito)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-fredoka)', 'var(--font-nunito)', 'sans-serif'],
+      },
       borderColor: { DEFAULT: 'hsl(var(--ui-border))' },
       colors: {
+        peach: 'hsl(var(--peach))',
+        skyblue: 'hsl(var(--skyblue))',
+        lavender: 'hsl(var(--lavender))',
+        mint: 'hsl(var(--mint))',
+        action: 'hsl(var(--action))',
+        ink: 'hsl(var(--ink))',
         border: 'hsl(var(--ui-border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

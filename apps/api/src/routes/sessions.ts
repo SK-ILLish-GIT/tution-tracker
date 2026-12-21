@@ -6,8 +6,10 @@ import { audit, isUniqueViolation, withTenant } from '../db/pool.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { approvedOnly, ownerScope, staffOnly, tenantGuard } from '../guards.js';
 import { assertBatch, assertSession } from '../scope.js';
+import { enrolledForSession } from '../sessions.js';
 import { notifySessionsCancelled } from '../notify.js';
 import { AttemptThrottle } from '../throttle.js';
+import { isoDate } from '../validation.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 
@@ -83,10 +85,12 @@ async function loadRoster(c: pg.PoolClient, s: SessionRow): Promise<RosterRow[]>
             a.id AS attendance_id, a.status, a.source, a.confirmed
        FROM enrollment e
        JOIN app_user u ON u.id = e.student_id
+       JOIN session s ON s.id = $1
+       JOIN institute i ON i.id = s.institute_id
        LEFT JOIN attendance a ON a.enrollment_id = e.id AND a.session_id = $1
-      WHERE e.batch_id = $2 AND (e.status = 'active' OR a.id IS NOT NULL)
+      WHERE ${enrolledForSession}
       ORDER BY u.full_name`,
-    [s.id, s.batch_id],
+    [s.id],
   );
   return rows;
 }
@@ -148,7 +152,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
         `SELECT s.id, s.batch_id, b.name AS batch_name, s.starts_at, s.ends_at, s.status, s.cancel_reason,
                 to_char(s.starts_at AT TIME ZONE i.timezone, 'YYYY-MM-DD') AS day,
                 (SELECT count(*) FROM attendance a WHERE a.session_id = s.id AND a.status = 'present')::int AS present,
-                (SELECT count(*) FROM enrollment e WHERE e.batch_id = s.batch_id AND e.status = 'active')::int AS enrolled,
+                (SELECT count(*) FROM enrollment e WHERE ${enrolledForSession})::int AS enrolled,
                 (s.checkin_code IS NOT NULL AND s.checkin_closes_at IS NULL AND s.list_approved_at IS NULL
                    AND s.status <> 'cancelled' AND now() < s.ends_at + interval '2 hours') AS checkin_open,
                 (SELECT count(*) FROM attendance a WHERE a.session_id = s.id
@@ -316,9 +320,11 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
         `INSERT INTO attendance (institute_id, session_id, enrollment_id, status, source, confirmed, marked_by)
          SELECT $1, $2, e.id, 'absent', 'teacher', true, $3
            FROM enrollment e
-          WHERE e.batch_id = $4 AND e.status = 'active'
+           JOIN session s ON s.id = $2
+           JOIN institute i ON i.id = s.institute_id
+          WHERE ${enrolledForSession}
             AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.session_id = $2 AND a.enrollment_id = e.id)`,
-        [tenantId, id, request.user.sub, s.batch_id],
+        [tenantId, id, request.user.sub],
       );
       await c.query(
         `UPDATE session SET status = 'held', list_approved_at = now(), marked_by = $2, marked_at = now(),
@@ -379,12 +385,12 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
   // An extra (makeup) class outside the weekly schedule.
   app.post('/batches/:id/sessions', { preHandler: write }, async (request, reply) => {
     const { id } = idParams.parse(request.params);
-    const body = z
-      .object({
-        startsAt: z.string().datetime({ offset: true }),
-        durationMin: z.number().int().min(15).max(600),
-      })
-      .parse(request.body);
+    // Forms enter a tuition-local wall time. Keep accepting explicit instants from API clients.
+    const durationMin = z.number().int().min(15).max(600);
+    const body = z.union([
+      z.object({ date: isoDate, startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMin }),
+      z.object({ startsAt: z.string().datetime({ offset: true }), durationMin }),
+    ]).parse(request.body);
     const tenantId = request.tenant!.id;
     try {
       const session = await withTenant(app.db.app, tenantId, async (c) => {
@@ -395,10 +401,17 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
           throw badRequest('BATCH_ARCHIVED', 'This batch is archived');
         const { rows } = await c.query<{ id: string }>(
           `INSERT INTO session (institute_id, batch_id, starts_at, ends_at, is_extra)
-           VALUES ($1, $2, $3::timestamptz, $3::timestamptz + make_interval(mins => $4), true)
+           SELECT i.id, $2, t.start_at, t.start_at + make_interval(mins => $4), true
+             FROM institute i
+             CROSS JOIN LATERAL (
+               SELECT coalesce($3::timestamptz, $5::timestamp AT TIME ZONE i.timezone) AS start_at
+             ) t
+            WHERE i.id = $1 AND ($5::timestamp IS NULL OR (t.start_at AT TIME ZONE i.timezone) = $5::timestamp)
            RETURNING id`,
-          [tenantId, id, body.startsAt, body.durationMin],
+          [tenantId, id, 'startsAt' in body ? body.startsAt : null, body.durationMin,
+            'date' in body ? `${body.date}T${body.startTime}` : null],
         );
+        if (!rows[0]) throw badRequest('INVALID_TIME', 'That time does not exist in the tuition timezone');
         await audit(c, {
           instituteId: tenantId,
           actorId: request.user.sub,
@@ -433,7 +446,8 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     return withTenant(app.db.app, tenantId, async (c) => {
       const { rows } = await c.query<{ enrollment_id: string }>(
         `SELECT e.id AS enrollment_id
-           FROM session s JOIN enrollment e ON e.batch_id = s.batch_id
+           FROM session s JOIN institute i ON i.id = s.institute_id
+           JOIN enrollment e ON ${enrolledForSession}
           WHERE s.id = $1 AND e.student_id = $2 AND e.status = 'active'`,
         [id, request.user.sub],
       );

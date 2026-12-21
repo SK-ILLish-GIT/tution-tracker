@@ -132,8 +132,8 @@ export async function teachersAt(
   to: string,
 ): Promise<number> {
   const { rows } = await client.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM app_user
-      WHERE institute_id = $1 AND status = 'active' AND created_at::date <= $2::date
+    `SELECT count(*)::int AS n FROM app_user u JOIN institute i ON i.id = u.institute_id
+      WHERE u.institute_id = $1 AND u.status = 'active' AND (u.created_at AT TIME ZONE i.timezone)::date <= $2::date
         AND (role = 'teacher' OR (role = 'admin' AND also_teaches))`,
     [instituteId, to],
   );
@@ -155,6 +155,18 @@ export async function planLimits(
   return slab ? { plan: chosen, maxStudents: slab.maxStudents, maxTeachers: slab.maxTeachers } : null;
 }
 
+// Archived enrollments remain for historical billing, but no longer occupy seats.
+export async function currentStudentCount(client: pg.PoolClient, instituteId: string, except?: string) {
+  const { rows } = await client.query<{ n: number }>(
+    `SELECT count(DISTINCT e.student_id)::int AS n
+       FROM enrollment e JOIN batch b ON b.id = e.batch_id
+      WHERE e.institute_id = $1 AND e.status = 'active' AND b.status = 'active'
+        AND e.student_id IS DISTINCT FROM $2::uuid`,
+    [instituteId, except ?? null],
+  );
+  return rows[0]!.n;
+}
+
 /**
  * Throws when adding one more student (or teacher) would go past the plan the workspace chose.
  * A workspace that has not chosen a plan has no limit. Run inside the workspace's own transaction.
@@ -168,12 +180,8 @@ export async function assertPlanRoom(
   if (!limits) return;
   if ('student' in add) {
     if (limits.maxStudents === null) return;
-    const { rows } = await client.query<{ n: number }>(
-      `SELECT count(DISTINCT student_id)::int AS n FROM enrollment
-        WHERE status = 'active' AND student_id <> $1`,
-      [add.student],
-    );
-    if (rows[0]!.n + 1 > limits.maxStudents) {
+    const others = await currentStudentCount(client, instituteId, add.student);
+    if (others + 1 > limits.maxStudents) {
       throw conflict(
         'PLAN_LIMIT',
         `Your ${limits.plan} plan allows ${limits.maxStudents} students. Choose a bigger plan in Settings, Billing, to add more.`,
@@ -339,7 +347,7 @@ export async function suspendOverdueWorkspaces(pool: pg.Pool, asOf?: string): Pr
       WHERE i.status = 'active' AND i.closed_at IS NULL
         AND EXISTS (SELECT 1 FROM platform_invoice p
                      WHERE p.institute_id = i.id AND p.status = 'due'
-                       AND p.due_date + $2::int < coalesce($1::date, current_date))
+                       AND p.due_date + $2::int < coalesce($1::date, (now() AT TIME ZONE i.timezone)::date))
       RETURNING i.id`,
     [asOf ?? null, OVERDUE_GRACE_DAYS],
   );
@@ -372,7 +380,7 @@ export async function restoreClearedWorkspaces(
         AND ($3::uuid IS NULL OR i.id = $3)
         AND NOT EXISTS (SELECT 1 FROM platform_invoice p
                          WHERE p.institute_id = i.id AND p.status = 'due'
-                           AND p.due_date + $2::int < coalesce($1::date, current_date))
+                           AND p.due_date + $2::int < coalesce($1::date, (now() AT TIME ZONE i.timezone)::date))
       RETURNING i.id`,
     [opts.asOf ?? null, OVERDUE_GRACE_DAYS, opts.instituteId ?? null],
   );

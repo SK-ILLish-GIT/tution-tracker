@@ -115,7 +115,7 @@ Web on http://localhost:3000, API on http://localhost:4000. The web app proxies 
 - Teachers register at `/register`, super-admin signs in at `/platform/login`.
 - After approval, students sign up at `/<workspace-name>`.
 
-**Demo data:** `ops/seed-demo-sharma.sql` fills a local `sharma-maths` workspace with more batches, students, five months of attendance, invoices, payments and upcoming classes (run once).
+**Local demo:** After migrations, run `pnpm --filter @attendance/api demo:seed`. This creates an approved `flow-test` workspace with teachers, students, batches, attendance and fees. Running it again skips the existing demo. Sign in at `/login` with `admin@flowtest.test` or `meena.iyer@flowtest.example.com` (Institute), or `aarav.sharma@flowtest.example.com` (Student). The script prints the shared demo password.
 
 ## Checks
 
@@ -126,6 +126,23 @@ pnpm test        # API integration tests; needs the test database (see below)
 ```
 
 Tests rebuild the `attendance_test` database from the migrations on every run. They connect with the same non-superuser roles the app uses, so the cross-tenant isolation tests exercise real row-level security. Override connections with `TEST_ADMIN_DATABASE_URL`, `TEST_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL`.
+
+### Playwright browser tests
+
+Start local Postgres (`pnpm db:up` or the equivalent local roles from `docker/initdb/01-roles.sql`), then run:
+
+```bash
+pnpm exec playwright install chromium --only-shell  # once per Playwright version
+pnpm test:e2e
+```
+
+Alternatively, use an installed Chrome with `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e`. The suite starts its own web and API servers on loopback ports 3100 and 4100. It uses the local Docker development credentials on port 5433 (override with `E2E_PGPORT`) to create, migrate and drop a unique `attendance_e2e_*` database. The regular dev server and demo data are not used. Failed tests retain traces in `test-results/`.
+
+The journeys cover student signup and approval, batch assignment, scheduling and marking attendance, and payment approval through receipt. The browser runs in Los Angeles, the servers in UTC, and the test tuition in Kathmandu.
+
+### Timezone conventions
+
+Use the session's `institute.timezone` (default `Asia/Kolkata`) for tuition dates and times. Store instants as `timestamptz` and return ISO timestamps. Keep calendar dates such as due dates as `YYYY-MM-DD` without converting them to device time. Extra classes accept a local `date` and `startTime` (`HH:mm`) or an explicit `startsAt` timestamp with an offset. Nonexistent local times during a daylight-saving jump are rejected for extra classes. Platform-wide reporting uses `Asia/Kolkata`.
 
 ## Tenant isolation, in one paragraph
 

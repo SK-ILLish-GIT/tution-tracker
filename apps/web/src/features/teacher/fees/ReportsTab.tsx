@@ -1,5 +1,6 @@
 'use client';
 
+import { addMonths, dateKey } from '@/lib/dates';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -8,7 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, monthLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface Collection {
@@ -17,8 +18,8 @@ interface Collection {
 }
 
 export function ReportsTab({ refreshKey }: { refreshKey: number }) {
-  const { request, download } = useAuth();
-  const [month, setMonth] = useState(() => new Date().toLocaleDateString('en-CA').slice(0, 7));
+  const { request, download, timeZone } = useAuth();
+  const [month, setMonth] = useState(() => dateKey(timeZone).slice(0, 7));
   const [groupBy, setGroupBy] = useState<'batch' | 'method'>('batch');
   const [data, setData] = useState<Collection | null>(null);
 
@@ -29,15 +30,8 @@ export function ReportsTab({ refreshKey }: { refreshKey: number }) {
       .catch((err) => toast.error(describeError(err)));
   }, [request, month, groupBy, refreshKey]);
 
-  const shift = (n: number) => {
-    const [y, m] = month.split('-').map(Number);
-    const d = new Date(y!, m! - 1 + n, 1);
-    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-  };
-  const label = new Date(`${month}-01T12:00:00`).toLocaleDateString('en-IN', {
-    month: 'long',
-    year: 'numeric',
-  });
+  const shift = (n: number) => setMonth(addMonths(month, n));
+  const label = monthLabel(month);
   const max = Math.max(1, ...(data?.rows ?? []).map((r) => r.total));
   const payments = (data?.rows ?? []).reduce((n, r) => n + r.payments, 0);
   const save = (path: string, name: string) =>

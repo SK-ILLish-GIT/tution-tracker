@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { TuitionPreview, type PublicTuition } from '@/features/public/TuitionPreview';
+import { Brand } from '@/components/Brand';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -82,11 +83,14 @@ export default function TuitionPage() {
   const signedIn = !loading && (user?.role === 'student' || user?.role === 'person');
 
   return (
-    <main className="mx-auto max-w-md space-y-6 p-6">
+    <main className="mx-auto grid max-w-5xl items-start gap-6 px-5 py-8 sm:py-12 md:grid-cols-2 md:gap-10">
+      <Link href="/?for=student" className="mx-auto flex md:col-span-2"><Brand /></Link>
       {info === null ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : (
-        <TuitionPreview info={info} />
+        <div className="clay-panel bg-lavender p-5 sm:p-7">
+          <TuitionPreview info={info} />
+        </div>
       )}
 
       {signedIn ? (
@@ -109,10 +113,10 @@ export default function TuitionPage() {
           </p>
         </Card>
       ) : (
-        <form onSubmit={onSubmit} className="space-y-4" aria-label="Create your profile">
+        <form onSubmit={onSubmit} className="clay-panel space-y-4 p-5 sm:p-7" aria-label="Create your profile">
           <div>
-            <h2 className="font-semibold">Create your profile</h2>
-            <p className="text-xs text-muted-foreground">
+            <h1 className="text-2xl font-semibold">Create your profile</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
               One profile for all your tuitions. Your teacher approves your request to join.
             </p>
           </div>

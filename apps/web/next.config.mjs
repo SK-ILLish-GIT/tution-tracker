@@ -37,6 +37,8 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Keep the Home tab tappable when previewing on a phone.
+  devIndicators: false,
   poweredByHeader: false,
   // Same-origin API access, so the httpOnly refresh cookie works without CORS or third-party cookies.
   async rewrites() {

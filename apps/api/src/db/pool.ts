@@ -17,8 +17,11 @@ export function createDb(
   urls: { app: string; platform: string },
   pool: { appMax?: number; platformMax?: number } = {},
 ): Db {
-  const app = new pg.Pool({ connectionString: urls.app, max: pool.appMax ?? 10 });
-  const platform = new pg.Pool({ connectionString: urls.platform, max: pool.platformMax ?? 3 });
+  // Platform-wide reports and date defaults use IST even on a UTC host.
+  // Tuition-specific calendar dates use AT TIME ZONE institute.timezone.
+  const options = '-c timezone=Asia/Kolkata';
+  const app = new pg.Pool({ connectionString: urls.app, max: pool.appMax ?? 10, options });
+  const platform = new pg.Pool({ connectionString: urls.platform, max: pool.platformMax ?? 3, options });
   return {
     app,
     platform,

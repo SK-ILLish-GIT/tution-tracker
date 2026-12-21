@@ -1,7 +1,7 @@
 'use client';
 
 import { BellRing, Plus, Search } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -14,7 +14,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { describeError } from '@/lib/api';
+import { allPages, describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDate, formatMoney, invoiceTitle } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -29,8 +29,7 @@ const FILTERS: [Filter, string][] = [
   ['all', 'All'],
 ];
 
-const daysLate = (dueDate: string) =>
-  Math.max(1, Math.round((Date.now() - new Date(`${dueDate}T00:00:00`).getTime()) / 86400000));
+type InvoicePage = { invoices: Invoice[]; total: number; page: number };
 
 function chipFor(i: Invoice): { text: string; cls: string } {
   if (i.status === 'paid') return { text: 'Paid', cls: 'bg-success/15 text-success' };
@@ -38,7 +37,7 @@ function chipFor(i: Invoice): { text: string; cls: string } {
   if (i.status === 'pending_approval')
     return { text: 'Waiting for you', cls: 'bg-warning/15 text-warning' };
   if (i.overdue) {
-    const n = daysLate(i.dueDate);
+    const n = -i.daysUntilDue;
     return { text: `${n} day${n > 1 ? 's' : ''} late`, cls: 'bg-destructive/15 text-destructive' };
   }
   if (i.status === 'partially_paid')
@@ -61,29 +60,13 @@ export function InvoicesTab({
 }) {
   const { request } = useAuth();
   const [filter, setFilter] = useState<Filter>('overdue');
-  const [items, setItems] = useState<Invoice[] | null>(null);
   const [counts, setCounts] = useState<Partial<Record<Filter, number>>>({});
   const [q, setQ] = useState('');
-  const [shown, setShown] = useState(30);
   const [openId, setOpenId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const qs = filter === 'all' ? '' : `status=${filter}&`;
-      const r = await request<{ invoices: Invoice[] }>(`/invoices?${qs}pageSize=100`);
-      setItems(r.invoices);
-    } catch (err) {
-      toast.error(describeError(err));
-    }
-  }, [request, filter]);
-
-  useEffect(() => {
-    setItems(null);
-    setShown(30);
-    void load();
-  }, [load, refreshKey]);
+  const needle = q.trim();
 
   useEffect(() => {
     Promise.all(
@@ -96,18 +79,6 @@ export function InvoicesTab({
       .then((rows) => setCounts(Object.fromEntries(rows)))
       .catch(() => undefined);
   }, [request, refreshKey]);
-
-  const needle = q.trim().toLowerCase();
-  const rows = useMemo(
-    () =>
-      (items ?? []).filter(
-        (i) =>
-          !needle ||
-          i.student.fullName.toLowerCase().includes(needle) ||
-          i.batch.name.toLowerCase().includes(needle),
-      ),
-    [items, needle],
-  );
 
   async function remindAll() {
     const n = counts.overdue ?? 0;
@@ -176,26 +147,109 @@ export function InvoicesTab({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search student or batch"
+          maxLength={120}
           className="pl-9"
           aria-label="Search invoices"
         />
       </div>
 
-      {items === null ? (
+      <InvoiceList
+        key={`${refreshKey}:${filter}:${needle}`}
+        filter={filter}
+        needle={needle}
+        onPick={setOpenId}
+      />
+
+      {canWrite && (
+        <Button
+          size="icon"
+          aria-label="Record a payment"
+          onClick={() => setPicking(true)}
+          className="fixed bottom-20 right-4 z-20 h-14 w-14 rounded-full shadow-lg md:bottom-8 md:right-8"
+        >
+          <Plus className="h-6 w-6" />
+        </Button>
+      )}
+
+      <PickStudent
+        open={picking}
+        onOpenChange={setPicking}
+        onPick={(id) => {
+          setPicking(false);
+          setOpenId(id);
+        }}
+      />
+      <InvoiceSheet
+        invoiceId={openId}
+        canWrite={canWrite}
+        onClose={() => setOpenId(null)}
+        onChanged={onChanged}
+      />
+    </div>
+  );
+}
+
+// Each filter/search has its own pages. Ignore late responses after the list changes.
+function InvoiceList({
+  filter,
+  needle,
+  onPick,
+}: {
+  filter: Filter;
+  needle: string;
+  onPick: (id: string) => void;
+}) {
+  const { request } = useAuth();
+  const [result, setResult] = useState<InvoicePage | null>(null);
+  const [pending, setPending] = useState<number | null>(1);
+  useEffect(() => {
+    if (pending === null) return;
+    let current = true;
+    const timer = setTimeout(
+      async () => {
+        const qs = new URLSearchParams({ page: String(pending), pageSize: '30' });
+        if (filter !== 'all') qs.set('status', filter);
+        if (needle) qs.set('q', needle);
+        try {
+          const r = await request<InvoicePage>(`/invoices?${qs}`);
+          if (current)
+            setResult((prev) => (prev ? { ...r, invoices: [...prev.invoices, ...r.invoices] } : r));
+        } catch (err) {
+          if (current) toast.error(describeError(err));
+        } finally {
+          if (current) setPending(null);
+        }
+      },
+      needle && pending === 1 ? 250 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      current = false;
+    };
+  }, [filter, needle, pending, request]);
+
+  const rows = result?.invoices ?? [];
+  return (
+    <>
+      {!result && pending !== null ? (
         <Skeleton className="h-48 w-full rounded-xl" />
+      ) : !result ? (
+        <Button variant="outline" onClick={() => setPending(1)}>
+          Retry loading invoices
+        </Button>
       ) : rows.length === 0 ? (
         <Card className="p-6 text-center text-sm text-muted-foreground">
           {filter === 'overdue' && !needle ? 'Nobody is late 🎉' : 'No invoices here.'}
         </Card>
       ) : (
         <ul className="divide-y rounded-2xl border bg-card">
-          {rows.slice(0, shown).map((i) => {
+          {rows.map((i) => {
             const chip = chipFor(i);
             return (
               <li key={i.id}>
                 <button
                   type="button"
-                  onClick={() => setOpenId(i.id)}
+                  onClick={() => onPick(i.id)}
                   className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-accent"
                 >
                   <span className="min-w-0 flex-1">
@@ -223,41 +277,17 @@ export function InvoicesTab({
           })}
         </ul>
       )}
-      {rows.length > shown && (
-        <Button variant="ghost" className="w-full" onClick={() => setShown((n) => n + 30)}>
-          Show more ({rows.length - shown})
-        </Button>
-      )}
-
-      {canWrite && (
+      {result && result.total > rows.length && (
         <Button
-          size="icon"
-          aria-label="Record a payment"
-          onClick={() => setPicking(true)}
-          className="fixed bottom-20 right-4 z-20 h-14 w-14 rounded-full shadow-lg md:bottom-8 md:right-8"
+          variant="ghost"
+          className="w-full"
+          disabled={pending !== null}
+          onClick={() => setPending(result.page + 1)}
         >
-          <Plus className="h-6 w-6" />
+          Show more ({result.total - rows.length})
         </Button>
       )}
-
-      <PickStudent
-        open={picking}
-        onOpenChange={setPicking}
-        onPick={(id) => {
-          setPicking(false);
-          setOpenId(id);
-        }}
-      />
-      <InvoiceSheet
-        invoiceId={openId}
-        canWrite={canWrite}
-        onClose={() => setOpenId(null)}
-        onChanged={() => {
-          onChanged();
-          void load();
-        }}
-      />
-    </div>
+    </>
   );
 }
 
@@ -298,11 +328,22 @@ function PickStudent({
 
   useEffect(() => {
     if (!chosen) return;
-    request<{ invoices: Invoice[] }>(`/invoices?studentId=${chosen.id}&pageSize=50`)
-      .then((r) =>
-        setInvoices(r.invoices.filter((i) => i.status !== 'paid' && i.status !== 'void')),
-      )
-      .catch((err) => toast.error(describeError(err)));
+    let current = true;
+    allPages(async (page) => {
+      const r = await request<InvoicePage>(
+        `/invoices?studentId=${chosen.id}&status=open&pageSize=100&page=${page}`,
+      );
+      return { items: r.invoices, total: r.total };
+    })
+      .then((items) => {
+        if (current) setInvoices(items);
+      })
+      .catch((err) => {
+        if (current) toast.error(describeError(err));
+      });
+    return () => {
+      current = false;
+    };
   }, [chosen, request]);
 
   return (

@@ -1,6 +1,7 @@
 'use client';
 
-import { AlertCircle, ChevronRight, ClipboardList, Receipt } from 'lucide-react';
+import { clock, dateKey, dayLabel, weekdayTime } from '@/lib/dates';
+import { AlertCircle, CalendarCheck, ChevronRight, ClipboardList, Receipt } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -36,9 +37,9 @@ interface Unmarked {
 
 export function TeacherHome({ name }: { name: string }) {
   const { slug } = useParams<{ slug: string }>();
-  const { request } = useAuth();
+  const { request, timeZone } = useAuth();
   const { batches, nextClass, error: batchError } = useBatches();
-  const todayIso = new Date().toLocaleDateString('en-CA');
+  const todayIso = dateKey(timeZone);
   const [selected, setSelected] = useState(todayIso);
   const [otherDay, setOtherDay] = useState<TodayClass[] | null>(null);
   const [today, setToday] = useState<TodayClass[] | null>(null);
@@ -107,6 +108,9 @@ export function TeacherHome({ name }: { name: string }) {
   const base = `/${slug}/teacher`;
   const now = Date.now();
   const todayDate = new Date(now);
+  const hour = Number(
+    todayDate.toLocaleString('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }),
+  );
   const list = selected === todayIso ? today : otherDay;
   const hero = today?.find((s) => s.status === 'scheduled') ?? null;
   const classWeekdays = new Set((batches ?? []).flatMap((b) => b.schedule.map((r) => r.weekday)));
@@ -151,39 +155,39 @@ export function TeacherHome({ name }: { name: string }) {
   const laterBatch = batches?.find((b) => b.id === nextLater?.[0]);
 
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-sm text-muted-foreground">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <header className="lg:col-span-2">
+        <p className="text-sm font-bold text-muted-foreground">
           {todayDate.toLocaleDateString('en-IN', {
+            timeZone,
             weekday: 'long',
             day: 'numeric',
             month: 'long',
           })}
         </p>
-        <h1 className="text-2xl font-semibold">
-          {todayDate.getHours() < 12
-            ? 'Good morning'
-            : todayDate.getHours() < 17
-              ? 'Good afternoon'
-              : 'Good evening'}
-          , {name}
+        <h1 className="mt-1 text-3xl font-semibold lg:text-4xl">
+          {hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}, {name}
         </h1>
       </header>
-      <FormError message={error ?? batchError} />
+      {(error || batchError) && (
+        <div className="lg:col-span-2">
+          <FormError message={error ?? batchError} />
+        </div>
+      )}
 
       <WeekStrip
         classWeekdays={classWeekdays}
-        today={todayDate}
+        today={todayIso}
         selected={selected}
         onSelect={setSelected}
       />
 
-      <div className="h-44">
+      <div className="min-h-32">
         {today === null || batches === null ? (
           <Skeleton className="h-full w-full rounded-2xl" />
         ) : batches.length === 0 ? (
-          <Card className="flex h-full flex-col justify-center p-5">
-            <h2 className="font-semibold">Let’s get you started 🎉</h2>
+          <Card className="flex h-full flex-col justify-center bg-lavender p-5">
+            <h2 className="text-xl">Let’s get you started</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Create your first batch, then share your signup link so students can join.
             </p>
@@ -197,42 +201,35 @@ export function TeacherHome({ name }: { name: string }) {
         ) : hero ? (
           <HeroCard cls={hero} base={base} now={now} />
         ) : (
-          <Card className="flex h-full flex-col justify-center p-5">
-            <h2 className="font-semibold">
-              {today.length > 0 ? 'All of today’s classes are done 👏' : 'No classes today'}
-            </h2>
-            {nextLater && laterBatch && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Next up: {laterBatch.name},{' '}
-                {new Date(nextLater[1]).toLocaleString('en-IN', {
-                  weekday: 'long',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}
-              </p>
-            )}
+          <Card className="flex h-full items-center gap-4 bg-lavender p-5">
+            <span className="clay-icon -rotate-6 bg-peach">
+              <CalendarCheck aria-hidden />
+            </span>
+            <div>
+              <h2 className="text-xl">
+                {today.length > 0 ? 'All of today’s classes are done' : 'No classes today'}
+              </h2>
+              {nextLater && laterBatch && (
+                <p className="mt-1 text-sm">
+                  Next up: {laterBatch.name},{' '}
+                  <span className="inline-block">{weekdayTime(nextLater[1], timeZone, 'long')}</span>
+                </p>
+              )}
+            </div>
           </Card>
         )}
       </div>
 
-      {
-        <section aria-labelledby="today-heading">
-          <h2 id="today-heading" className="mb-2 font-semibold">
-            {selected === todayIso
-              ? 'Today'
-              : new Date(`${selected}T12:00:00`).toLocaleDateString('en-IN', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
+      {(selected !== todayIso || today?.length !== 0) && (
+        <section aria-labelledby="today-heading" className="clay-card p-4">
+          <h2 id="today-heading" className="mb-2 text-lg">
+            {selected === todayIso ? 'Today' : dayLabel(selected)}
           </h2>
-          <div className="h-[10.5rem] overflow-y-auto rounded-xl border bg-card p-1">
+          <div className="max-h-52 overflow-y-auto">
             {list === null ? (
-              <Skeleton className="h-full w-full rounded-lg" />
+              <Skeleton className="h-12 w-full rounded-lg" />
             ) : list.length === 0 ? (
-              <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                No classes on this day.
-              </p>
+              <p className="text-sm text-muted-foreground">No classes on this day.</p>
             ) : (
               <ol className="space-y-1">
                 {list.map((s) => {
@@ -261,11 +258,7 @@ export function TeacherHome({ name }: { name: string }) {
                             cancelled && 'text-muted-foreground line-through',
                           )}
                         >
-                          {new Date(s.startsAt).toLocaleTimeString('en-IN', {
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}{' '}
-                          · {s.batchName}
+                          {clock(s.startsAt, timeZone)} · {s.batchName}
                         </span>
                         <span className="text-xs text-muted-foreground">
                           {cancelled
@@ -286,12 +279,12 @@ export function TeacherHome({ name }: { name: string }) {
             )}
           </div>
         </section>
-      }
+      )}
 
       {
         <section aria-labelledby="fees-heading">
           <div className="mb-2 flex items-center justify-between">
-            <h2 id="fees-heading" className="font-semibold">
+            <h2 id="fees-heading" className="text-lg">
               Fees this month
             </h2>
             <Link href={`${base}/fees`} className="text-sm font-medium text-primary">
@@ -306,13 +299,15 @@ export function TeacherHome({ name }: { name: string }) {
               </>
             ) : (
               <>
-                <Card className="p-4">
-                  <div className="text-xs text-muted-foreground">To collect</div>
-                  <div className="text-xl font-semibold">{formatMoney(fees.outstanding)}</div>
+                <Card className="bg-peach p-4">
+                  <div className="text-sm font-bold">To collect</div>
+                  <div className="break-words text-xl font-extrabold">
+                    {formatMoney(fees.outstanding)}
+                  </div>
                 </Card>
-                <Card className="p-4">
-                  <div className="text-xs text-muted-foreground">Collected</div>
-                  <div className="text-xl font-semibold">
+                <Card className="bg-mint p-4">
+                  <div className="text-sm font-bold">Collected</div>
+                  <div className="break-words text-xl font-extrabold">
                     {formatMoney(fees.collectedThisMonth)}
                   </div>
                   <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden>
@@ -333,21 +328,21 @@ export function TeacherHome({ name }: { name: string }) {
       {batches && batches.length > 0 && (
         <section aria-labelledby="batches-heading">
           <div className="mb-2 flex items-center justify-between">
-            <h2 id="batches-heading" className="font-semibold">
+            <h2 id="batches-heading" className="text-lg">
               Your batches
             </h2>
             <Link href={`${base}/batches`} className="text-sm font-medium text-primary">
               See all
             </Link>
           </div>
-          <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0">
+          <ul className="grid gap-4 min-[460px]:grid-cols-2">
             {batches.map((b) => (
-              <li key={b.id} className="min-w-[200px] snap-start md:min-w-0">
+              <li key={b.id} className="min-w-0">
                 <Link
                   href={`${base}/batches/${b.id}`}
-                  className="block h-full rounded-xl border bg-card p-3 text-foreground hover:bg-accent"
+                  className="clay-card block h-full p-4 hover:bg-accent"
                 >
-                  <div className="font-medium">{b.name}</div>
+                  <h3 className="mb-1 text-lg">{b.name}</h3>
                   <div className="text-xs text-muted-foreground">
                     {b.activeStudents} students ·{' '}
                     {Array.from(
@@ -356,7 +351,7 @@ export function TeacherHome({ name }: { name: string }) {
                   </div>
                   <div className="mt-2 text-xs text-muted-foreground">
                     {nextClass[b.id]
-                      ? `Next: ${new Date(nextClass[b.id]!).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+                      ? `Next: ${weekdayTime(nextClass[b.id]!, timeZone)}`
                       : 'No upcoming class'}
                   </div>
                 </Link>
@@ -367,21 +362,21 @@ export function TeacherHome({ name }: { name: string }) {
       )}
 
       <section aria-labelledby="attention-heading">
-        <h2 id="attention-heading" className="mb-2 font-semibold">
+        <h2 id="attention-heading" className="mb-2 text-lg">
           Needs attention{attention.length > 0 ? ` · ${attention.length}` : ''}
         </h2>
-        <div className="h-40 overflow-y-auto">
+        <div>
           {attention.length === 0 ? (
             <p className="flex h-full items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
               All clear 🎉
             </p>
           ) : (
-            <ul className="space-y-2">
+            <ul className="space-y-3">
               {attention.map((a) => (
                 <li key={a.text}>
                   <Link
                     href={a.href}
-                    className="flex items-center gap-3 rounded-xl border bg-card px-3 py-3 text-sm text-foreground hover:bg-accent"
+                    className="clay-card flex items-center gap-3 px-4 py-3 text-sm font-bold hover:bg-accent"
                   >
                     <a.icon className={cn('h-5 w-5 shrink-0', a.tone)} aria-hidden />
                     <span className="flex-1">{a.text}</span>

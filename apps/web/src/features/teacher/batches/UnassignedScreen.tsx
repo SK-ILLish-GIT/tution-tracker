@@ -1,5 +1,6 @@
 'use client';
 
+import { dateKey } from '@/lib/dates';
 import { ArrowLeft, CheckSquare } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -16,7 +17,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
-import { describeError } from '@/lib/api';
+import { allPages, describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatMoney, scheduleText, type ScheduleRule } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -24,8 +25,9 @@ import { cn } from '@/lib/utils';
 interface Student {
   id: string;
   fullName: string;
-  email: string;
+  email: string | null;
   phone: string | null;
+  nameOnly?: boolean;
   createdAt: string;
 }
 
@@ -53,18 +55,18 @@ const initials = (n: string) =>
     .map((p) => p[0]!.toUpperCase())
     .join('');
 
-function signedUp(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+function signedUp(iso: string, timeZone: string): string {
+  const days = (Date.parse(dateKey(timeZone)) - Date.parse(dateKey(timeZone, iso))) / 86400000;
   if (days <= 0) return 'Signed up today';
   if (days === 1) return 'Signed up yesterday';
   if (days < 14) return `Signed up ${days} days ago`;
-  return `Signed up ${new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+  return `Signed up ${new Date(iso).toLocaleDateString('en-IN', { timeZone, day: 'numeric', month: 'short' })}`;
 }
 
 // New signups waiting for a batch. Tap a batch to add them; select several to add them together.
 export function UnassignedScreen() {
   const { slug } = useParams<{ slug: string }>();
-  const { request, institute, user } = useAuth();
+  const { request, institute, user, timeZone } = useAuth();
   const isAdmin = user?.role === 'admin';
   const canWrite = institute?.approvalStatus === 'approved' && institute.status === 'active';
   const [students, setStudents] = useState<Student[] | null>(null);
@@ -80,14 +82,19 @@ export function UnassignedScreen() {
   const load = useCallback(async () => {
     try {
       const [s, b, r] = await Promise.all([
-        request<{ students: Student[] }>('/students?unassigned=true&pageSize=100'),
+        allPages(async (page) => {
+          const { students, total } = await request<{ students: Student[]; total: number }>(
+            `/students?unassigned=true&pageSize=100&page=${page}`,
+          );
+          return { items: students, total };
+        }),
         request<{ batches: Batch[] }>('/batches?status=active'),
         isAdmin
           ? request<{ requests: JoinRequest[] }>('/join-requests')
           : Promise.resolve({ requests: [] as JoinRequest[] }),
       ]);
       setRequests(r.requests);
-      setStudents([...s.students].sort((a, b2) => b2.createdAt.localeCompare(a.createdAt)));
+      setStudents(s.sort((a, b2) => b2.createdAt.localeCompare(a.createdAt)));
       setBatches(b.batches);
     } catch (err) {
       toast.error(describeError(err));
@@ -220,7 +227,7 @@ export function UnassignedScreen() {
                     <div className="font-medium">{r.fullName}</div>
                     <div className="text-xs text-muted-foreground">
                       {r.phone ? `${r.phone} · ` : ''}
-                      {r.email} · asked {signedUp(r.createdAt).replace('Signed up ', '')}
+                      {r.email} · asked {signedUp(r.createdAt, timeZone).replace('Signed up ', '')}
                     </div>
                   </div>
                   {canWrite && (
@@ -280,14 +287,20 @@ export function UnassignedScreen() {
                     {initials(s.fullName)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <Link
-                      href={`/${slug}/teacher/students/${s.id}`}
-                      className="block truncate font-medium text-foreground"
-                    >
-                      {s.fullName}
-                    </Link>
+                    {s.nameOnly ? (
+                      <span className="block truncate font-medium text-foreground">
+                        {s.fullName}
+                      </span>
+                    ) : (
+                      <Link
+                        href={`/${slug}/teacher/students/${s.id}`}
+                        className="block truncate font-medium text-foreground"
+                      >
+                        {s.fullName}
+                      </Link>
+                    )}
                     <div className="text-xs text-muted-foreground">
-                      {signedUp(s.createdAt)}
+                      {signedUp(s.createdAt, timeZone)}
                       {s.phone ? ` · ${s.phone}` : ''}
                     </div>
                   </div>

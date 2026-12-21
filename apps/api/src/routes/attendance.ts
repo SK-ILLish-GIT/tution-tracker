@@ -4,6 +4,7 @@ import { withTenant } from '../db/pool.js';
 import { forbidden } from '../errors.js';
 import { ownerScope, staffOnly, tenantGuard } from '../guards.js';
 import { assertBatch } from '../scope.js';
+import { enrolledForSession } from '../sessions.js';
 
 const percent = (present: number, total: number) =>
   total === 0 ? null : Math.round((present / total) * 1000) / 10;
@@ -40,7 +41,7 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
                 (SELECT count(*) FROM attendance a WHERE a.session_id = s.id AND a.status = 'absent') AS absent,
                 (SELECT count(*) FROM attendance a WHERE a.session_id = s.id
                     AND a.source = 'self_checkin' AND a.confirmed = false) AS awaiting,
-                (SELECT count(*) FROM enrollment e WHERE e.batch_id = s.batch_id AND e.status = 'active') AS enrolled,
+                (SELECT count(*) FROM enrollment e WHERE ${enrolledForSession}) AS enrolled,
                 (SELECT a.status FROM attendance a JOIN enrollment e ON e.id = a.enrollment_id
                   WHERE a.session_id = s.id AND e.student_id = $2) AS my_status,
                 (SELECT a.confirmed FROM attendance a JOIN enrollment e ON e.id = a.enrollment_id
@@ -53,7 +54,7 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
             AND ($3::uuid IS NULL OR b.owner_teacher_id = $3)
             AND ($1::boolean OR EXISTS (
                   SELECT 1 FROM enrollment e
-                   WHERE e.batch_id = s.batch_id AND e.student_id = $2 AND e.status = 'active'))
+                   WHERE ${enrolledForSession} AND e.student_id = $2 AND e.status = 'active'))
           ORDER BY s.starts_at`,
         [isTeacher, request.user.sub, owner],
       );
@@ -65,7 +66,7 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
                JOIN institute i ON i.id = s.institute_id
               WHERE b.status = 'active' AND s.status = 'scheduled' AND s.ends_at < now()
                 AND s.ends_at > now() - make_interval(days => i.edit_window_days)
-                AND EXISTS (SELECT 1 FROM enrollment e WHERE e.batch_id = s.batch_id AND e.status = 'active')
+                AND EXISTS (SELECT 1 FROM enrollment e WHERE ${enrolledForSession})
                 AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.session_id = s.id)
                 AND ($1::uuid IS NULL OR b.owner_teacher_id = $1)
               ORDER BY s.starts_at DESC LIMIT 20`,
@@ -103,6 +104,9 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
   // Student: attendance per batch. Only held (marked) classes count; cancelled ones never do.
   app.get('/me/attendance', { preHandler: [tenantGuard] }, async (request) => {
     if (request.user.role !== 'student') throw forbidden();
+    const { month } = z.object({
+      month: z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/).optional(),
+    }).parse(request.query);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       const totals = await c.query<{
         batch_id: string;
@@ -153,7 +157,7 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
           LIMIT 1`,
         [request.tenant!.id],
       );
-      // Six months of classes for the graphs: each marked class with its result, and cancelled ones.
+      // Default to the graph window; the calendar can request any complete month.
       const history = await c.query<{ batch_id: string; session_id: string; starts_at: Date; day: string; status: string }>(
         `SELECT s.batch_id, s.id AS session_id, s.starts_at,
                 to_char(s.starts_at AT TIME ZONE i.timezone, 'YYYY-MM-DD') AS day,
@@ -163,11 +167,14 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
            JOIN enrollment e ON e.batch_id = s.batch_id AND e.student_id = $1 AND e.status = 'active'
            LEFT JOIN attendance a ON a.session_id = s.id AND a.enrollment_id = e.id
                                   AND (a.source <> 'self_checkin' OR a.confirmed)
-          WHERE s.starts_at < now() AND s.starts_at > now() - interval '185 days'
+          WHERE s.starts_at < now()
+            AND s.starts_at >= coalesce($2::date::timestamp,
+                  date_trunc('month', now() AT TIME ZONE i.timezone) - interval '5 months') AT TIME ZONE i.timezone
+            AND ($2::date IS NULL OR s.starts_at < ($2::date + interval '1 month') AT TIME ZONE i.timezone)
             AND ((s.status = 'cancelled' AND (s.starts_at AT TIME ZONE i.timezone)::date >= e.joined_on)
                  OR (s.status = 'held' AND a.id IS NOT NULL))
           ORDER BY s.starts_at`,
-        [request.user.sub],
+        [request.user.sub, month ? `${month}-01` : null],
       );
       return {
         history: history.rows.map((h) => ({

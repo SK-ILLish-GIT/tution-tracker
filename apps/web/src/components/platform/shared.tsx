@@ -1,3 +1,4 @@
+import { PLATFORM_ZONE } from '@/lib/dates';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { formatMoney, monthLabel } from '@/lib/format';
@@ -91,6 +92,7 @@ export const slabText = (s: TuitionRow['slab']) =>
 
 export function when(iso: string): string {
   return new Date(iso).toLocaleString('en-IN', {
+    timeZone: PLATFORM_ZONE,
     day: 'numeric',
     month: 'short',
     year: 'numeric',

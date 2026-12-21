@@ -66,7 +66,7 @@ const studentSignupBody = z.object({
 
 async function findInstitute(app: FastifyInstance, slug: string) {
   const { rows } = await app.db.app.query<SessionInstitute & { closed_at: Date | null }>(
-    'SELECT id, slug, name, approval_status, status, fees_handled_by, closed_at FROM institute WHERE slug = $1',
+    'SELECT id, slug, name, timezone, approval_status, status, fees_handled_by, closed_at FROM institute WHERE slug = $1',
     [slug],
   );
   return rows[0];
@@ -136,6 +136,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         id: pick.institute_id,
         slug: pick.slug,
         name: pick.institute_name,
+        timezone: pick.timezone,
         approval_status: pick.approval_status,
         status: pick.institute_status,
         fees_handled_by: pick.fees_handled_by,
@@ -239,6 +240,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         id: tuition.id,
         slug: tuition.slug,
         name: tuition.name,
+        timezone: tuition.timezone,
         approval_status: tuition.approval_status,
         status: tuition.status,
       };
@@ -313,7 +315,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       throw unauthorized('Session expired');
     }
     const institute = await app.db.app.query<SessionInstitute & { closed_at: Date | null }>(
-      'SELECT id, slug, name, approval_status, status, fees_handled_by, closed_at FROM institute WHERE id = $1',
+      'SELECT id, slug, name, timezone, approval_status, status, fees_handled_by, closed_at FROM institute WHERE id = $1',
       [instituteId],
     );
     // A closed workspace can no longer start or extend a session (login already refuses it).

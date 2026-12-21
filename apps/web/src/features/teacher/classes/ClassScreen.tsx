@@ -1,5 +1,6 @@
 'use client';
 
+import { clock } from '@/lib/dates';
 import { ArrowLeft, MoreVertical, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -64,14 +65,12 @@ const initials = (n: string) =>
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join('');
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 
 // The class screen: show the code, tick students present or absent, and finish.
 export function ClassScreen() {
   const { slug, id } = useParams<{ slug: string; id: string }>();
   const router = useRouter();
-  const { request, institute } = useAuth();
+  const { request, institute, timeZone } = useAuth();
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
@@ -181,11 +180,12 @@ export function ClassScreen() {
           <h1 className="truncate text-lg font-semibold leading-tight">{session.batchName}</h1>
           <p className="text-xs text-muted-foreground">
             {new Date(session.startsAt).toLocaleDateString('en-IN', {
+              timeZone,
               weekday: 'short',
               day: 'numeric',
               month: 'short',
             })}{' '}
-            · {clock(session.startsAt)} – {clock(session.endsAt)}
+            · {clock(session.startsAt, timeZone)} – {clock(session.endsAt, timeZone)}
           </p>
         </div>
         {cancelled ? (
@@ -356,7 +356,7 @@ export function ClassScreen() {
       )}
 
       {showBar && (
-        <div className="fixed inset-x-0 bottom-14 z-30 flex gap-2 border-t bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 md:left-60">
+        <div className="fixed inset-x-0 bottom-[calc(3.625rem+env(safe-area-inset-bottom))] z-30 flex gap-3 border-t-2 border-ink bg-card p-3 md:bottom-0 md:left-60">
           {open ? (
             <>
               <Button

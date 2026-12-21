@@ -92,7 +92,7 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         params,
       );
       const { rows } = await c.query<StudentRow>(
-        `${selectFor('$5')} ${where} ORDER BY u.full_name, u.created_at LIMIT $6 OFFSET $7`,
+        `${selectFor('$5')} ${where} ORDER BY u.full_name, u.created_at, u.id LIMIT $6 OFFSET $7`,
         [...params, q.pageSize, (q.page - 1) * q.pageSize],
       );
       return {

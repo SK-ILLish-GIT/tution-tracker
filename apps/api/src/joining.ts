@@ -9,13 +9,14 @@ export interface JoinTarget {
   id: string;
   slug: string;
   name: string;
+  timezone: string;
   approval_status: string;
   status: string;
   closed_at: Date | null;
   join_requires_approval: boolean;
 }
 
-export const JOIN_TARGET_SQL = `SELECT id, slug, name, approval_status, status, closed_at, join_requires_approval
+export const JOIN_TARGET_SQL = `SELECT id, slug, name, timezone, approval_status, status, closed_at, join_requires_approval
                                   FROM institute`;
 
 /** Whether a tuition can take on new students at all. */

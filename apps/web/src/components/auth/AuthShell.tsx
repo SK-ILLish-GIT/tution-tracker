@@ -1,6 +1,6 @@
-import { School } from 'lucide-react';
-import { Card } from '@/components/ui/card';
-import { APP_NAME } from '@/lib/config';
+import { Pencil, Star } from 'lucide-react';
+import Link from 'next/link';
+import { Brand } from '@/components/Brand';
 
 // The frame every signed-out page shares: the app mark on top, then one card.
 export function AuthShell({
@@ -17,20 +17,31 @@ export function AuthShell({
   footer?: React.ReactNode;
 }) {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col px-4 py-8">
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col px-5 py-8 sm:py-14">
       <div className="text-center">
-        <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
-          <School className="h-6 w-6" aria-hidden />
-        </div>
-        <div className="mt-2 text-xl font-semibold">{APP_NAME}</div>
-        <p className="text-sm text-muted-foreground">{tagline}</p>
+        <Link href="/" className="inline-flex">
+          <Brand />
+        </Link>
+        <p className="mt-2 text-sm text-muted-foreground">{tagline}</p>
       </div>
-      <Card className="mt-6 p-5">
-        {title && <h1 className="text-lg font-semibold">{title}</h1>}
+      <div className="clay-panel relative mt-7 p-5 sm:p-8">
+        <span
+          className="clay-icon absolute -right-7 -top-5 hidden rotate-12 bg-mint sm:inline-flex"
+          aria-hidden
+        >
+          <Star className="fill-amber-300 text-slate-800" />
+        </span>
+        <span
+          className="clay-icon absolute -bottom-3 -left-7 hidden -rotate-12 bg-lavender sm:inline-flex"
+          aria-hidden
+        >
+          <Pencil />
+        </span>
+        {title && <h1 className="text-2xl font-semibold">{title}</h1>}
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
         <div className={title ? 'mt-4' : undefined}>{children}</div>
-      </Card>
-      {footer && <div className="mt-5 text-center text-sm text-muted-foreground">{footer}</div>}
+      </div>
+      {footer && <div className="mt-7 text-center text-sm text-muted-foreground">{footer}</div>}
     </main>
   );
 }

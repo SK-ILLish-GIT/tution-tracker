@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   currentSlabs,
+  currentStudentCount,
   effectiveSlab,
   generatePlatformInvoices,
   peakActiveStudents,
@@ -13,6 +14,7 @@ import {
   validateSlabs,
 } from '../billing.js';
 import { withTenant } from '../db/pool.js';
+import { instituteToday } from '../fees.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { adminOnly, approvedOnly, requireRole, tenantGuard } from '../guards.js';
 
@@ -61,7 +63,7 @@ const INVOICE_SELECT = `
          p.active_student_count, s.name AS slab_name, s.label AS slab_label, s.max_teachers AS slab_teachers, s.min_students AS slab_min, s.max_students AS slab_max,
          p.amount, p.status, p.due_date::text,
          coalesce((SELECT sum(pp.amount) FROM platform_payment pp WHERE pp.platform_invoice_id = p.id), 0)::bigint AS paid,
-         (p.status = 'due' AND p.due_date < current_date) AS overdue
+         (p.status = 'due' AND p.due_date < (now() AT TIME ZONE i.timezone)::date) AS overdue
     FROM platform_invoice p
     JOIN institute i ON i.id = p.institute_id
     LEFT JOIN billing_slab s ON s.id = p.slab_id`;
@@ -197,13 +199,13 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       })
       .parse(request.query);
     const where = `WHERE ($1::text IS NULL OR p.status = $1
-                           OR ($1 = 'overdue' AND p.status = 'due' AND p.due_date < current_date))
+                           OR ($1 = 'overdue' AND p.status = 'due' AND p.due_date < (now() AT TIME ZONE i.timezone)::date))
                      AND ($2::uuid IS NULL OR p.institute_id = $2)
                      AND ($3::text IS NULL OR to_char(p.period, 'YYYY-MM') = $3)`;
     const filterStatus = q.status === 'overdue' ? 'overdue' : (q.status ?? null);
     const params = [filterStatus, q.instituteId ?? null, q.period ?? null];
     const total = await pool.query<{ n: number }>(
-      `SELECT count(*) AS n FROM platform_invoice p ${where}`,
+      `SELECT count(*) AS n FROM platform_invoice p JOIN institute i ON i.id = p.institute_id ${where}`,
       params,
     );
     const { rows } = await pool.query<InvoiceRow>(
@@ -229,7 +231,8 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
            - coalesce((SELECT sum(pp.amount) FROM platform_payment pp
                         JOIN platform_invoice p ON p.id = pp.platform_invoice_id WHERE p.status = 'due'), 0)::bigint
            AS outstanding,
-         (SELECT count(*) FROM platform_invoice WHERE status = 'due' AND due_date < current_date) AS overdue_count,
+         (SELECT count(*) FROM platform_invoice p JOIN institute i ON i.id = p.institute_id
+           WHERE p.status = 'due' AND p.due_date < (now() AT TIME ZONE i.timezone)::date) AS overdue_count,
          (SELECT coalesce(sum(amount), 0)::bigint FROM platform_payment
            WHERE date_trunc('month', received_on) = date_trunc('month', current_date)) AS collected`,
     );
@@ -366,9 +369,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       const custom = sub.rows[0]?.custom_price_override ?? null;
       const chosenPlan = sub.rows[0]?.plan_name ?? null;
       const slabs = await currentSlabs(c);
-      const now = await c.query<{ students: number }>(
-        "SELECT count(DISTINCT student_id)::int AS students FROM enrollment WHERE status = 'active'",
-      );
+      const currentStudents = await currentStudentCount(c, tenantId);
       const students = await peakActiveStudents(c, tenantId, i.month_start, i.today);
       const teachers = await teachersAt(c, tenantId, i.today);
       const slab = students > 0 ? effectiveSlab(slabs, chosenPlan, students, teachers) : undefined;
@@ -381,13 +382,14 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
         overdue: boolean;
       }>(
         `SELECT period::text, active_student_count, amount, status, due_date::text,
-                (status = 'due' AND due_date < current_date) AS overdue
+                (status = 'due' AND due_date < $1::date) AS overdue
            FROM platform_invoice ORDER BY period DESC LIMIT 24`,
+        [i.today],
       );
       return {
         billingStartsOn: i.first_billable,
         chosenPlan,
-        usage: { students: now.rows[0]!.students, teachers },
+        usage: { students: currentStudents, teachers },
         plans: slabs.map((p) => ({
           plan: planName(p),
           family: p.name,
@@ -396,7 +398,7 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
           maxStudents: p.maxStudents,
           monthlyPrice: p.monthlyPrice,
           fits:
-            (p.maxStudents === null || now.rows[0]!.students <= p.maxStudents) &&
+            (p.maxStudents === null || currentStudents <= p.maxStudents) &&
             (p.maxTeachers === null || teachers <= p.maxTeachers),
         })),
         thisMonth: {
@@ -434,10 +436,8 @@ export async function platformBillingRoutes(app: FastifyInstance): Promise<void>
       const slab = (await currentSlabs(pool)).find((p) => planName(p) === wanted);
       if (!slab) throw notFound('That plan does not exist');
       const usage = await withTenant(app.db.app, tenantId, async (c) => ({
-        students: (
-          await c.query<{ n: number }>("SELECT count(DISTINCT student_id)::int AS n FROM enrollment WHERE status = 'active'")
-        ).rows[0]!.n,
-        teachers: await teachersAt(c, tenantId, new Date().toISOString().slice(0, 10)),
+        students: await currentStudentCount(c, tenantId),
+        teachers: await teachersAt(c, tenantId, await instituteToday(c, tenantId)),
       }));
       if (
         (slab.maxStudents !== null && usage.students > slab.maxStudents) ||

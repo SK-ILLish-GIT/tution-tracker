@@ -3,18 +3,21 @@
 //
 //   pnpm --filter @attendance/api demo:seed -- flow-test
 //
-// The tuition must already exist and be approved. Everyone created here signs in with
-// DEMO_PASSWORD, using an email ending in @flowtest.example.com. Running it twice does nothing
-// (it stops when it finds those accounts). Dates are relative to today, in the tuition's timezone.
+// Creates the approved demo tuition and its staff on a migrated local database.
+// Running it twice does nothing. Dates are relative to today, in the tuition's timezone.
 import pg from 'pg';
-import { hashPassword } from '../src/security.js';
+import { newJoinCode } from '../src/people.js';
+import { hashPassword, slugSchema } from '../src/security.js';
 
 export const DEMO_PASSWORD = 'Flow-test-Pass-5531';
 const DOMAIN = 'flowtest.example.com';
 
 const url = process.env.PLATFORM_DATABASE_URL ?? '';
-const slug = process.argv.slice(2).find((a) => !a.startsWith('-')) ?? 'flow-test';
+const slug = slugSchema.parse(process.argv.slice(2).find((a) => !a.startsWith('-')) ?? 'flow-test');
 if (!url) throw new Error('Set PLATFORM_DATABASE_URL');
+if (process.env.NODE_ENV === 'production' || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) {
+  throw new Error('Demo data is only for local development');
+}
 
 // A small seeded generator, so a run looks the same every time.
 let seed = 20261101;
@@ -144,7 +147,7 @@ const COURSES: Course[] = [
     slots: [{ weekday: 1, time: '07:00', minutes: 75 }, { weekday: 3, time: '07:00', minutes: 75 }, { weekday: 5, time: '07:00', minutes: 75 }],
   },
   {
-    key: 'old', teacher: 'vikram', name: 'Class 10 Maths 2025', location: 'Room 2', startAgo: 520, fee: 1600, archived: true,
+    key: 'old', teacher: 'vikram', name: 'Class 10 Maths (previous year)', location: 'Room 2', startAgo: 520, fee: 1600, archived: true,
     slots: [{ weekday: 2, time: '18:00', minutes: 90 }, { weekday: 4, time: '18:00', minutes: 90 }],
   },
 ];
@@ -206,6 +209,12 @@ const PLACES: Place[] = [
 async function clear(instituteId: string, today: string): Promise<void> {
   const run = (sql: string, params: unknown[] = []) => client.query(sql, params);
   const mine = `(SELECT id FROM app_user WHERE institute_id = $1 AND email LIKE '%@${DOMAIN}')`;
+  const people = await client.query<{ id: string }>(
+    `SELECT id FROM person WHERE email LIKE $2 AND
+       (id IN (SELECT person_id FROM app_user WHERE institute_id = $1)
+        OR id IN (SELECT person_id FROM join_request WHERE institute_id = $1))`,
+    [instituteId, `%@${DOMAIN}`],
+  );
   const kept = `(SELECT i.id FROM invoice i JOIN enrollment e ON e.id = i.enrollment_id
                   WHERE i.institute_id = $1 AND i.kind = 'monthly' AND i.period = date_trunc('month', $2::date)::date
                     AND e.student_id NOT IN ${mine})`;
@@ -227,7 +236,7 @@ async function clear(instituteId: string, today: string): Promise<void> {
   await run(`DELETE FROM batch WHERE institute_id = $1 AND name = 'Class 12 Physics Crash Course'`, [instituteId]);
   await run(`DELETE FROM refresh_token WHERE institute_id = $1 AND user_id IN ${mine}`, [instituteId]);
   await run(`DELETE FROM app_user WHERE institute_id = $1 AND email LIKE '%@${DOMAIN}'`, [instituteId]);
-  await run(`DELETE FROM person WHERE email LIKE '%@${DOMAIN}'`);
+  await run('DELETE FROM person WHERE id = ANY($1::uuid[])', [people.rows.map((p) => p.id)]);
   await run(`DELETE FROM platform_payment WHERE platform_invoice_id IN (SELECT id FROM platform_invoice WHERE institute_id = $1)`, [instituteId]);
   await run('DELETE FROM platform_invoice WHERE institute_id = $1', [instituteId]);
 }
@@ -239,6 +248,13 @@ const q = async <T extends pg.QueryResultRow = pg.QueryResultRow>(sql: string, p
   (await client.query<T>(sql, params)).rows;
 
 try {
+  await client.query('BEGIN');
+  const created = await q<{ id: string }>(
+    `INSERT INTO institute (name, slug, join_code, approval_status, terms_accepted_at, subject)
+     VALUES ('Flow Test Tuition', $1, $2, 'approved', now(), 'Maths, Science and English')
+     ON CONFLICT (slug) DO NOTHING RETURNING id`,
+    [slug, newJoinCode()],
+  );
   const inst = (
     await q<{ id: string; timezone: string; today: string; approval_status: string }>(
       `SELECT id, timezone, approval_status, (now() AT TIME ZONE timezone)::date::text AS today
@@ -254,8 +270,13 @@ try {
   ]);
   const reset = process.argv.includes('--reset');
   if (already.length && !reset) {
+    await client.query('ROLLBACK');
+    await client.end();
     console.log('This tuition already has the demo people. Use --reset to start them again.');
     process.exit(0);
+  }
+  if (!created.length && !already.length) {
+    throw new Error('This workspace is not a demo. Choose an unused slug.');
   }
 
   const iso = (offset: number) => {
@@ -264,10 +285,22 @@ try {
     return d.toISOString().slice(0, 10);
   };
   const ago = (n: number) => iso(-n);
+  const year = Number(inst.today.slice(0, 4));
+  const dateLabel = (offset: number) =>
+    new Date(iso(offset)).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' });
   const hash = await hashPassword(DEMO_PASSWORD);
   const emailOf = (name: string) => `${name.toLowerCase().replace(/[^a-z ]/g, '').replace(/ +/g, '.')}@${DOMAIN}`;
 
-  await client.query('BEGIN');
+  if (created.length) {
+    await q('INSERT INTO institute_subscription (institute_id) VALUES ($1)', [inst.id]);
+    await q(
+      `INSERT INTO app_user (institute_id, role, email, password_hash, full_name, view_as, also_teaches)
+       VALUES ($1, 'admin', 'admin@flowtest.test', $2, 'Anita Roy', 'admin', false),
+              ($1, 'teacher', 'tia@example.com', $2, 'Tia Kapoor', NULL, false),
+              ($1, 'teacher', 'raj@example.com', $2, 'Raj Verma', NULL, false)`,
+      [inst.id, hash],
+    );
+  }
   if (already.length) await clear(inst.id, inst.today);
   const runStart = (await q<{ t: Date }>('SELECT now() AS t'))[0]!.t;
   await q('SELECT setseed(0.37)');
@@ -298,7 +331,7 @@ try {
   const pupil = new Map<string, string>(); // key → app_user id
   for (const s of PUPILS) {
     const joined = ago(firstJoin.get(s.key) ?? 5);
-    const born = `${2026 - (s.grade + 5)}-${String(1 + Math.floor(rand() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rand() * 28)).padStart(2, '0')}`;
+    const born = `${year - (s.grade + 5)}-${String(1 + Math.floor(rand() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rand() * 28)).padStart(2, '0')}`;
     const email = emailOf(s.name);
     const person = (
       await q<{ id: string }>(
@@ -339,7 +372,7 @@ try {
   for (const c of COURSES) {
     const owner = staff.get(c.teacher)!;
     let id: string;
-    if (c.existing) {
+    if (c.existing && !created.length) {
       id = (await q<{ id: string }>(
         `UPDATE batch SET start_date = $3, location = $4 WHERE institute_id = $1 AND name = $2 RETURNING id`,
         [inst.id, c.name, ago(c.startAgo), c.location]))[0]!.id;
@@ -364,13 +397,12 @@ try {
 
   // Holidays: some behind us, some ahead, one for a single batch.
   for (const [date, name, batch] of [
-    ['2026-08-15', 'Independence Day', null],
-    ['2026-09-14', 'Ganesh Chaturthi', null],
-    ['2026-10-02', 'Gandhi Jayanti', null],
-    ['2026-10-20', 'Dussehra', null],
-    ['2026-11-08', 'Diwali', null],
-    ['2026-12-25', 'Christmas', null],
-    ['2026-11-05', 'Lab maintenance', 'che'],
+    [ago(120), 'Term break', null],
+    [ago(75), 'Staff training', null],
+    [ago(15), 'Midterm break', null],
+    [iso(5), 'School holiday', null],
+    [iso(21), 'Staff training', null],
+    [ago(7), 'Lab maintenance', 'che'],
   ] as const) {
     await q('INSERT INTO holiday (institute_id, date, name, batch_id) VALUES ($1, $2, $3, $4)',
       [inst.id, date, name, batch ? course.get(batch)!.id : null]);
@@ -414,9 +446,9 @@ try {
 
   // A few one-off classes: one done, two coming.
   for (const [key, day, time, mins] of [
-    ['phy', -15, '11:00', 90], // a doubt class
+    ['phy', -14, '11:00', 90], // a doubt class
     ['phy', 3, '18:30', 60], // another, coming
-    ['bio', 6, '10:00', 120], // make-up for Diwali
+    ['bio', 6, '10:00', 120], // make-up class
   ] as const) {
     await q(
       `INSERT INTO session (institute_id, batch_id, starts_at, ends_at, is_extra)
@@ -574,18 +606,18 @@ try {
   // Notices: from the admin to everyone, and from teachers to their own batch.
   const NOTICES: [string, string | null, number, string, string, boolean?][] = [
     ['admin', null, 210, 'Welcome to Flow Test Tuition', 'Classes follow the timetable in each batch. Fees are due on the 5th of every month. Reach us from the Home screen if anything is unclear.'],
-    ['admin', null, 78, 'Independence Day', 'No classes on Saturday 15 August. We resume on Monday.'],
-    ['admin', null, 18, 'Dussehra break', 'No classes on Tuesday 20 October. Please finish the homework from the earlier days.'],
+    ['admin', null, 78, 'Staff training', `No classes on ${dateLabel(-75)}.`],
+    ['admin', null, 18, 'Midterm break', `No classes on ${dateLabel(-15)}. Please finish the homework from the earlier days.`],
     ['meena', 'm8', 16, 'Chapter 5 test on Friday', 'Test on Friday covers Chapter 5, ratios and proportions. Bring a geometry box.', true],
-    ['sunita', 'bio', 8, 'Field trip forms', 'Return the signed field trip forms by Thursday 5 November. The trip is on Saturday 21 November.'],
+    ['sunita', 'bio', 8, 'Field trip forms', `Return the signed field trip forms by ${dateLabel(2)}. The trip is on ${dateLabel(12)}.`],
     ['tia@example.com', 'phy', 11, 'Bring your lab notebook', 'We start the optics experiments this week. Notebooks are checked on Wednesday.'],
-    ['raj@example.com', 'che', 14, 'Practical exam timetable', 'The practical exam is on Saturday 28 November, in batches of eight. The list goes up next week.'],
+    ['raj@example.com', 'che', 14, 'Practical exam timetable', `The practical exam is on ${dateLabel(8)}, in batches of eight.`],
     ['meena', 'm10', 4, 'Sample paper', 'The sample paper is in your bags. Try it without notes and bring it on Tuesday.'],
-    ['karan', 'eng', 32, 'Reading list for November', 'Read the first four chapters of the class reader. We discuss them in class.'],
-    ['admin', null, 3, 'Fees for November', 'November fees are due on 5 November. Pay at the desk or tell us in the app with "I paid".'],
-    ['admin', null, 2, 'Diwali holiday', 'No classes on Sunday 8 November. The Biology class moves to Saturday 7 November at 10 am.'],
-    ['tia@example.com', 'crash', 1, 'Crash course starts on 16 November', 'Classes are Monday, Wednesday and Friday at 7 am. Bring last year’s notes on motion and light.'],
-    ['admin', null, 0, 'Parent meeting', 'Parent meeting on Sunday 15 November, 10 am to 1 pm. Please make sure a parent comes.'],
+    ['karan', 'eng', 32, 'Reading list', 'Read the first four chapters of the class reader. We discuss them in class.'],
+    ['admin', null, 3, 'Monthly fees', 'Fees are due on the 5th. Pay at the desk or tell us in the app with "I paid".'],
+    ['admin', null, 2, 'School holiday', `No classes on ${dateLabel(5)}. Biology make-up class on ${dateLabel(6)} at 10 am.`],
+    ['tia@example.com', 'crash', 1, `Crash course starts from ${dateLabel(15)}`, 'Classes are Monday, Wednesday and Friday at 7 am. Bring last year’s notes on motion and light.'],
+    ['admin', null, 0, 'Parent meeting', `Parent meeting on ${dateLabel(7)}, 10 am to 1 pm. Please make sure a parent comes.`],
   ];
   const noticeRows: { id: string; ago: number; batch: string | null; title: string; body: string }[] = [];
   for (const [who, batch, daysAgo, title, body, edited] of NOTICES) {
@@ -655,7 +687,7 @@ try {
     await q(
       `INSERT INTO notification (institute_id, user_id, type, payload, created_at)
        SELECT $1, e.student_id, 'session.cancelled',
-              jsonb_build_object('title', 'Class called off', 'body', 'Class 9 English on Thursday is off. Teacher on leave.', 'link', '/classes'),
+              jsonb_build_object('title', 'Class called off', 'body', 'Class 9 English is off. Teacher on leave.', 'link', '/classes'),
               now() - interval '5 hours'
          FROM enrollment e WHERE e.batch_id = $2 AND e.status = 'active'`,
       [inst.id, course.get('eng')!.id],
@@ -665,9 +697,13 @@ try {
   // The platform's own bills for this tuition: two paid, last month's still open.
   const active = Number((await q<{ n: number }>("SELECT count(*)::int AS n FROM app_user WHERE institute_id = $1 AND role = 'student' AND status = 'active'", [inst.id]))[0]!.n);
   for (const [monthsBack, count, paid] of [[3, Math.round(active * 0.45), true], [2, Math.round(active * 0.75), true], [1, active, false]] as const) {
-    const period = `${new Date(`${inst.today}T00:00:00Z`).getUTCFullYear()}-${String(new Date(`${inst.today}T00:00:00Z`).getUTCMonth() + 1 - monthsBack).padStart(2, '0')}-01`;
+    const period = new Date(Date.UTC(year, Number(inst.today.slice(5, 7)) - 1 - monthsBack, 1)).toISOString().slice(0, 10);
     const slab = (await q<{ id: string; monthly_price: string }>(
-      'SELECT id, monthly_price FROM billing_slab WHERE min_students <= $1 AND (max_students IS NULL OR max_students >= $1) ORDER BY min_students DESC LIMIT 1', [count]))[0]!;
+      `SELECT id, monthly_price FROM billing_slab WHERE active_to IS NULL AND monthly_price IS NOT NULL
+         AND (max_teachers IS NULL OR max_teachers >= 5)
+         AND min_students <= $1 AND (max_students IS NULL OR max_students >= $1)
+       ORDER BY monthly_price LIMIT 1`, [count]))[0];
+    if (!slab) throw new Error('No active priced plan for the demo tuition');
     const due = new Date(`${period}T00:00:00Z`);
     due.setUTCMonth(due.getUTCMonth() + 1);
     due.setUTCDate(8);

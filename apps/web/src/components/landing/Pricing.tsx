@@ -6,7 +6,6 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 interface Plan {
   plan: string;
@@ -44,38 +43,36 @@ export function Pricing() {
       )}
       {plans && (
         <>
-          <div role="group" aria-label="Plan type" className="inline-flex rounded-md bg-muted p-1">
+          <div
+            role="group"
+            aria-label="Plan type"
+            className="clay-choice mx-auto max-w-xs flex-wrap"
+          >
             {families.map((f) => (
-              <button
-                key={f}
-                aria-pressed={f === shown}
-                onClick={() => setFamily(f)}
-                className={cn(
-                  'rounded-sm px-4 py-1.5 text-sm font-medium text-muted-foreground',
-                  f === shown && 'bg-background text-foreground shadow-sm',
-                )}
-              >
+              <button key={f} aria-pressed={f === shown} onClick={() => setFamily(f)}>
                 {f}
               </button>
             ))}
           </div>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-3 text-center text-sm text-muted-foreground">
             {teachers === 1
               ? 'For one teacher running their own tuition.'
               : teachers
                 ? `For a tuition with up to ${teachers} teachers.`
                 : 'For a tuition with many teachers.'}
           </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-6 grid gap-5 sm:grid-cols-3">
             {options.map((p) => (
-              <Card key={p.plan} className="flex flex-col p-4">
-                <div className="font-medium">{p.plan}</div>
-                <div className="mt-1 text-2xl font-semibold">
+              <Card key={p.plan} className="flex flex-col items-start p-5">
+                <h3 className="rounded-full border-2 border-ink bg-lavender px-3 py-1">{p.plan}</h3>
+                <div className="mt-4 text-3xl font-extrabold">
                   {p.monthlyPrice === null ? '—' : formatMoney(p.monthlyPrice)}
                   <span className="text-sm font-normal text-muted-foreground"> a month</span>
                 </div>
                 <div className="mt-2 text-sm text-muted-foreground">
-                  {p.maxStudents === null ? 'Any number of students' : `Up to ${p.maxStudents} students`}
+                  {p.maxStudents === null
+                    ? 'Any number of students'
+                    : `Up to ${p.maxStudents} students`}
                 </div>
               </Card>
             ))}
@@ -86,7 +83,8 @@ export function Pricing() {
         <div>
           <div className="font-medium">Custom</div>
           <p className="text-sm text-muted-foreground">
-            Bigger than these, or something special in mind? We’ll set a plan and price that suits you.
+            Bigger than these, or something special in mind? We’ll set a plan and price that suits
+            you.
           </p>
         </div>
         <Button variant="outline" asChild className="shrink-0">
@@ -94,7 +92,8 @@ export function Pricing() {
         </Button>
       </Card>
       <p className="mt-3 text-xs text-muted-foreground">
-        Your first month is free. After that you’re billed once a month, and you can change plan any time.
+        Your first month is free. After that you’re billed once a month, and you can change plan any
+        time.
       </p>
     </div>
   );

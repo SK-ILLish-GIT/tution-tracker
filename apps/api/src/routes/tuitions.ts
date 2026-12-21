@@ -26,12 +26,14 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
     institute_id: string;
     slug: string;
     institute_name: string;
+    timezone: string;
     approval_status: string;
     institute_status: string;
   }): SessionInstitute => ({
     id: r.institute_id,
     slug: r.slug,
     name: r.institute_name,
+    timezone: r.timezone,
     approval_status: r.approval_status,
     status: r.institute_status,
   });
@@ -137,7 +139,7 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
     const sibs = await siblingsOf(app.db.platform, request.user.sub);
     const ids = sibs.map((s) => s.id);
     const today = await app.db.platform.query(
-      `SELECT ins.slug, ins.name AS tuition, s.id, b.name AS "batchName", s.starts_at AS "startsAt",
+      `SELECT ins.slug, ins.name AS tuition, ins.timezone, s.id, b.name AS "batchName", s.starts_at AS "startsAt",
               s.ends_at AS "endsAt", s.status,
               (s.checkin_code IS NOT NULL AND s.checkin_closes_at IS NULL AND s.list_approved_at IS NULL
                  AND s.status <> 'cancelled' AND now() < s.ends_at + interval '2 hours') AS "checkinOpen",
