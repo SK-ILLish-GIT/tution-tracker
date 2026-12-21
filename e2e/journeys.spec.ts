@@ -17,6 +17,87 @@ async function signIn(page: Page, role: 'admin' | 'teacher' | 'student') {
   await expect(page).toHaveURL(`/e2e/${student ? 'student' : 'teacher'}`);
 }
 
+test('student reload shares bounded refresh retries and recovers without signing in', async ({ page }) => {
+  await signIn(page, 'student');
+  const home = page.getByRole('heading', { name: 'Hi, Test' });
+  await expect(home).toBeVisible();
+  let attempts = 0;
+  await page.route('**/api/v1/auth/refresh', (route) => {
+    attempts++;
+    if (attempts === 1) return route.abort('internetdisconnected');
+    if (attempts <= 3) return route.fulfill({ status: 503 });
+    return route.continue();
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Unable to reconnect' })).toBeVisible();
+  await expect(page).toHaveURL('/e2e/student');
+  await expect(home).not.toBeVisible();
+  expect(attempts).toBe(3);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(home).toBeVisible();
+  expect(attempts).toBe(4);
+});
+
+test('rate-limited refresh respects Retry-After and a missing session requires login', async ({ page }) => {
+  await signIn(page, 'teacher');
+  let attempts = 0;
+  await page.route('**/api/v1/auth/refresh', (route) => {
+    attempts++;
+    return attempts === 1
+      ? route.fulfill({ status: 429, headers: { 'Retry-After': '3' } })
+      : route.continue();
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Try again in/ })).toBeDisabled();
+  await expect(page).toHaveURL('/e2e/teacher');
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Your account' })).toBeVisible();
+  expect(attempts).toBe(2);
+
+  await page.getByRole('button', { name: 'Your account' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login(?:\?workspace=e2e)?$/);
+  await page.goto('/e2e/teacher');
+  await expect(page).toHaveURL('/login?workspace=e2e');
+  expect(attempts).toBe(3);
+});
+
+test('an expired access token recovers from a temporary refresh failure during a page request', async ({ page }) => {
+  await signIn(page, 'student');
+  await expect(page.getByRole('heading', { name: 'Your batches' })).toBeVisible();
+  let attempts = 0;
+  await page.route('**/api/v1/auth/refresh', (route) => {
+    attempts++;
+    return attempts === 1 ? route.fulfill({ status: 500 }) : route.continue();
+  });
+  await page.route('**/api/v1/me/invoices', (route) =>
+    attempts < 2 ? route.fulfill({ status: 401 }) : route.continue(),
+  );
+  await page.getByRole('link', { name: 'Fees', exact: true }).click();
+  await expect(page.getByText('You owe', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/e2e/student/fees');
+  expect(attempts).toBe(2);
+});
+
+test('a second tab and CSV download can renew without a new login', async ({ page }) => {
+  await signIn(page, 'teacher');
+  const tab = await page.context().newPage();
+  await tab.goto('/e2e/teacher/fees');
+  await tab.getByRole('tab', { name: 'Reports' }).click();
+  const download = tab.getByRole('button', { name: 'Download overdue list (CSV)' });
+  await expect(download).toBeVisible();
+  await tab.route('**/api/v1/reports/defaulters?format=csv', (route) =>
+    route.fulfill({ status: 401 }), { times: 1 });
+  await tab.route('**/api/v1/auth/refresh', (route) => route.abort(), { times: 1 });
+  const file = tab.waitForEvent('download');
+  await download.click();
+  expect((await file).suggestedFilename()).toBe('overdue-fees.csv');
+  await expect(tab).toHaveURL('/e2e/teacher/fees');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Your account' })).toBeVisible();
+  await tab.close();
+});
+
 test('new student requests access, admin approves and assigns a batch', async ({
   page,
   browser,

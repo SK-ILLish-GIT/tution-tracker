@@ -39,6 +39,7 @@ Set these on the API. Anything marked **required in production** makes the API r
 | `DB_POOL_MAX` | connections for teacher and student requests (default 10; more did not help in tests). Postgres must allow it |
 | `LOG_LEVEL` | `info` (default) |
 | `AUTH_RATE_LIMIT_MAX` | sign-in and signup requests per minute per IP (default 10) |
+| `REFRESH_RATE_LIMIT_MAX` | `POST /auth/refresh` requests per minute per IP (default 600). Tune for shared Wi-Fi and check the trusted proxy configuration without raising the sign-in limit. |
 
 The web app needs `API_ORIGIN` (where the API listens, for example `http://localhost:4000`) **when it is built and started**.
 

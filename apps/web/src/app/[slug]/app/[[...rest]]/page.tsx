@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { SessionLoading } from '@/components/auth/SessionLoading';
 import { useAuth } from '@/lib/auth';
 import { basePath } from '@/lib/paths';
 
@@ -16,9 +17,5 @@ export default function LegacyRedirect() {
     else if (user.role === 'person') router.replace('/me');
     else router.replace(basePath(slug, user.role) + (rest?.length ? `/${rest.join('/')}` : ''));
   }, [loading, user, slug, rest, router]);
-  return (
-    <main className="mx-auto max-w-5xl p-6">
-      <p role="status">Loading…</p>
-    </main>
-  );
+  return <SessionLoading />;
 }

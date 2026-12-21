@@ -20,5 +20,6 @@ Multi-institute SaaS for tracking **attendance** and **monthly fees** across bat
 | [14 · Teacher app map](14-teacher-app-map.md) | One home for every screen: tabs, pages, flows, build order |
 | [15 · A student in more than one tuition](15-multi-tuition-students.md) | One login, many tuitions: linking rules, switching, joining, combined view |
 | [18 · UI test checklist](18-ui-test-checklist.md) | Repeatable smoke test and full manual regression by role, with demo accounts and expected results |
+| [19 · Production readiness checklist](19-production-readiness.md) | Ordered tasks and verification steps for the first pilot and rollout to five institutes |
 
 Start with 07 to confirm assumptions; those answers can change docs 01–05.

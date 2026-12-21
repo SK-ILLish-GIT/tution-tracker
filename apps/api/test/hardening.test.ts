@@ -76,6 +76,8 @@ describe('configuration', () => {
     const c = loadConfig(base);
     expect(c.trustProxy).toBe(false);
     expect(c.breachedPasswordCheck).toBe(true);
+    expect(c.AUTH_RATE_LIMIT_MAX).toBe(10);
+    expect(c.REFRESH_RATE_LIMIT_MAX).toBe(600);
   });
 
   it.each([
@@ -84,6 +86,7 @@ describe('configuration', () => {
     ['a plain-http web address', { WEB_ORIGIN: 'http://app.example.org' }],
     ['no way to send email', { MAIL_TRANSPORT: 'log' }],
     ['a short secret', { JWT_SECRET: 'too-short' }],
+    ['an invalid refresh limit', { REFRESH_RATE_LIMIT_MAX: '0' }],
   ])('refuses production with %s', (_name, override) => {
     expect(() => loadConfig({ ...base, ...override })).toThrow(/Invalid environment/);
   });
@@ -110,6 +113,44 @@ describe('client addresses and rate limits', () => {
       headers: { 'x-forwarded-for': ip },
       payload: { slug: 'nobody', email, password: 'whatever-it-is-123' },
     });
+
+  it('restores 100 student sessions on one IP without relaxing the login limit', async () => {
+    const c = await limited({ AUTH_RATE_LIMIT_MAX: '10' });
+    try {
+      const students = [];
+      for (let i = 0; i < 100; i++) {
+        const { res } = await studentSignup(ctx, teacher.slug);
+        students.push({
+          id: res.json().user.id,
+          refresh: res.cookies.find((cookie) => cookie.name === 'refresh')!.value,
+        });
+      }
+      const results = await Promise.all(students.map(({ refresh }) =>
+        c.app.inject({ method: 'POST', url: '/api/v1/auth/refresh', cookies: { refresh } }),
+      ));
+      expect(results.map((r) => r.json().user?.id)).toEqual(students.map((s) => s.id));
+      for (let i = 0; i < 10; i++) {
+        expect((await tryLogin(c, '10.0.0.1', `test${i}@example.com`)).statusCode).toBe(401);
+      }
+      expect((await tryLogin(c, '10.0.0.1', 'next@example.com')).statusCode).toBe(429);
+    } finally {
+      await c.close();
+    }
+  }, 30_000);
+
+  it('still limits refresh independently and sends the retry delay', async () => {
+    const c = await limited({ REFRESH_RATE_LIMIT_MAX: '1' });
+    try {
+      const refresh = () => c.app.inject({ method: 'POST', url: '/api/v1/auth/refresh' });
+      expect((await refresh()).statusCode).toBe(401);
+      const limitedResponse = await refresh();
+      expect(limitedResponse.statusCode).toBe(429);
+      expect(Number(limitedResponse.headers['retry-after'])).toBeGreaterThan(0);
+      expect((await tryLogin(c, '10.0.0.1', 'login@example.com')).statusCode).toBe(401);
+    } finally {
+      await c.close();
+    }
+  });
 
   it('ignores X-Forwarded-For unless a proxy is trusted, so the limit cannot be walked around', async () => {
     const c = await limited();
@@ -224,6 +265,23 @@ describe('check-in code guessing', () => {
 });
 
 describe('deactivated and closed accounts', () => {
+  it('requires sign-in again when the refresh session has expired', async () => {
+    const t = await registerTeacher(ctx);
+    const signedIn = await login(ctx, t.slug, t.email);
+    const refresh = signedIn.cookies.find((cookie) => cookie.name === 'refresh')!.value;
+    await ctx.db.platform.query(
+      "UPDATE refresh_token SET expires_at = now() - interval '1 minute' WHERE institute_id = $1",
+      [t.instituteId],
+    );
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/refresh',
+      cookies: { refresh },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error.code).toBe('UNAUTHENTICATED');
+  });
+
   it('stops a deactivated student at once, even while their access token is still valid', async () => {
     const s = await newStudent(ctx, teacher.slug);
     expect((await call('GET', '/me', s.token)).statusCode).toBe(200);
