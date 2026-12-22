@@ -2,19 +2,20 @@
 
 Institutes are billed in **INR**, monthly, **in arrears**, by **slab of active student count**. Slab boundaries and prices are stored as data (not code), so you can change them without a deploy.
 
-> **Clarified:** each billed institute is a single private teacher. At your scale (10k students, 50 teachers) the average teacher has ~200 students, which falls in slab S3 (₹1,999). The `institute_subscription` and billing logic are unchanged; "institute admin" below means the teacher.
+> **Clarified:** each billed institute is a single private teacher. At your scale (10k students, 50 teachers) the average teacher has ~200 students, which falls in the Solo Pro plan (₹749). The `institute_subscription` and billing logic are unchanged; "institute admin" below means the teacher.
 
-## Slabs
-| Slab | Active students | Monthly price (INR) |
-|---|---|---|
-| S1 | 1 – 50 | ₹499 |
-| S2 | 51 – 100 | ₹899 |
-| S3 | 101 – 250 | ₹1,999 |
-| S4 | 251 – 500 | ₹3,499 |
-| S5 | 501 – 1,000 | ₹5,999 |
-| S6 | 1,001+ | Custom quote |
+## Plans (launch prices)
+Each plan is a set of `billing_slab` rows: a plan has a teacher limit and options by student count. A tuition chooses one option, or is billed the cheapest one that fits.
 
-Boundaries and launch prices are decided. They live in the `billing_slab` table (seeded at launch) and can be changed in the super-admin console. S6 has no list price; the super-admin sets a custom price override per institute.
+| Plan | Option | Teachers | Active students | Monthly price (INR) |
+|---|---|---|---|---|
+| Solo | Basic | 1 | 1 – 50 | ₹549 |
+| Solo | Pro | 1 | 51+ | ₹749 |
+| Team | Basic | up to 3 | 1 – 50 | ₹799 |
+| Team | Pro | up to 3 | 51+ | ₹1,199 |
+| Custom | — | 4+ | any | ₹1,999+ (quoted per institute) |
+
+Boundaries and launch prices are decided. They live in the `billing_slab` table (migration `016_simplified_plans.sql`) and can be changed in the super-admin console. Custom has no list price; the super-admin sets a custom price override per institute, starting at ₹1,999.
 
 > **As built (Phase 4b):** "active student" is measured as the **peak number of distinct students with an active enrollment on any single day** of the month (not the number who were ever enrolled), which is the "peak count" of rule 3. A student in two batches counts once, and students left in an archived batch stop counting. If you would rather bill everyone who was enrolled at any point in the month, only `peakActiveStudents` in `apps/api/src/billing.ts` changes. Paying or cancelling the overdue invoice lifts an automatic read-only suspension; a manual one stays until the super-admin reactivates. Endpoints: `GET/PUT /platform/slabs`, `GET /platform/invoices`, `GET /platform/billing/summary`, `POST /platform/invoices/:id/payments|void`, `PATCH /platform/institutes/:id/subscription`, `POST /platform/billing/run`, and `GET /institute/billing` for the teacher.
 
