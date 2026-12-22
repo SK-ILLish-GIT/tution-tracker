@@ -972,7 +972,6 @@ try {
     const slab = (
       await q<{ id: string; monthly_price: string }>(
         `SELECT id, monthly_price FROM billing_slab WHERE active_to IS NULL AND monthly_price IS NOT NULL
-         AND (max_teachers IS NULL OR max_teachers >= 5)
          AND min_students <= $1 AND (max_students IS NULL OR max_students >= $1)
        ORDER BY monthly_price LIMIT 1`,
         [count],

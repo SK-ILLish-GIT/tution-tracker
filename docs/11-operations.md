@@ -28,23 +28,18 @@ Keep **two environments**: local PostgreSQL for development/tests, and a separat
 ### One-time database preparation (database owner)
 
 1. Use a dedicated Supabase project. These migrations create tables in `public`, including private account records, and the initial migration grants the platform role access to all tables in that schema. **Disable the Supabase Data API for this project before creating tables** and ensure `public` is not exposed to browser roles. Don't use an existing shared schema or disable another app's API.
-2. Provision `attendance_app` (LOGIN, NOSUPERUSER, NOBYPASSRLS) and `attendance_platform` (LOGIN, NOSUPERUSER, BYPASSRLS) with unique generated passwords **before** migrations. If the provider disallows the required role privileges, stop. Do not substitute the database owner, a public API key or a service key.
-3. Use **Connect → Direct connection** (port 5432). Replace the username and password for each role, URL-encode special characters in passwords and omit URL `ssl*` parameters. The API, migration and seed clients enable verified TLS for remote hosts. Set `DATABASE_CA_CERT` to the **public CA certificate** from Supabase database settings (multiline PEM or `\n`-separated), including for the one-off commands. Never paste a private key. Enable outbound IPv6 for the API and release runner if the endpoint requires it. Don't use transaction pooling: the API expects session timezone settings.
-4. Back up first. In a separate, authorised release step, use the compiled `node apps/api/dist/db/migrate.js` with only the owner `ADMIN_DATABASE_URL`. For the first super-admin only, use `node apps/api/dist/db/seed.js` with `PLATFORM_DATABASE_URL`, `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`. Re-running the seed changes that password. Neither command belongs in a service start command. Never run demo, test or load seeds on hosted data.
+2. Rotate any previously shared owner password and update affected clients. Take a backup. In **Supabase → SQL Editor → New query**, select `postgres` and run the entire [supabase-setup.sql](../ops/railway/supabase-setup.sql) file. On a fresh project it creates missing roles and revokes default table grants to `anon`, `authenticated` and `service_role` for future `postgres` tables in `public`. It does not change existing passwords, apply migrations or switch off the Data API. Expect two rows with `can_login=true`: `attendance_app` must show `bypass_rls=false`, `attendance_platform` must show `true`. If any check fails, stop. Do not drop tables, weaken RLS or substitute owner credentials.
+3. Get **Connect → Direct connection** (port 5432) and the database **public CA certificate** from Supabase database settings. For newly created roles, connect as the owner with a verified TLS `psql` session. Run these commands **inside psql, not SQL Editor**. Enter a different strong generated password at each prompt. Do not put passwords in SQL, shell history, Git or chat.
 
-For a **fresh, dedicated** project, the database owner can provision the two roles using `psql` (the `\password` prompts keep passwords out of SQL history). If roles exist already, verify them rather than recreating them.
+   ```text
+   \password attendance_app
+   \password attendance_platform
+   ```
 
-```sql
-\set ON_ERROR_STOP on
-BEGIN;
-CREATE ROLE attendance_app LOGIN NOSUPERUSER NOBYPASSRLS;
-CREATE ROLE attendance_platform LOGIN NOSUPERUSER BYPASSRLS;
-\password attendance_app
-\password attendance_platform
-COMMIT;
-```
-
-Use the same reviewed checkout for the release commands: `pnpm install --frozen-lockfile` and `pnpm --filter @attendance/api build` produce the compiled scripts. Supply credentials only through the release runner's secret store, then remove the one-time variables. The API's ordinary `DATABASE_URL` and `PLATFORM_DATABASE_URL` must not use the owner role.
+4. In the release runner's secret store, set `DATABASE_CA_CERT` to the CA certificate (multiline PEM or `\n`-separated). Never supply a private key. Build each PostgreSQL URL from the direct connection details with the corresponding role name and URL-encoded password. Omit URL `ssl*` parameters; the API and release scripts enable verified TLS for remote hosts. Enable outbound IPv6 on the API and release runner if needed. Don't use transaction pooling; the API expects session timezone settings.
+5. From the reviewed release checkout, run `pnpm install --frozen-lockfile` and `pnpm --filter @attendance/api build`. Run `node apps/api/dist/db/migrate.js` with the owner `ADMIN_DATABASE_URL` and CA, then remove the owner secret. **Run the same SQL file again** in SQL Editor. Expect `Role and schema checks passed` for both roles. This checks key grants and the `app_user` isolation policy, not password authentication or all tenant behaviour.
+6. For the first super-admin only, run `node apps/api/dist/db/seed.js` with the CA, `PLATFORM_DATABASE_URL`, `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`. Remove the seed variables afterward; re-running the seed changes that password. Neither migration nor seed belongs in a service start command. Never run demo, test or load seeds on hosted data.
+7. On `tuitioni-api` only, set `DATABASE_URL` to the `attendance_app` URL, `PLATFORM_DATABASE_URL` to the `attendance_platform` URL and `DATABASE_CA_CERT` to the CA. Never use the owner URL or a Supabase API key for either runtime connection.
 
 ### Two services from the same GitHub repo
 

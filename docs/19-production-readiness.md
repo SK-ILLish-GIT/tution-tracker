@@ -85,7 +85,7 @@ These can wait unless a pilot depends on them. Move any issue affecting money, a
 
 Monthly planning estimates, not vendor quotes: app host ₹800–1,500; managed PostgreSQL ₹1,200–2,500; domain ₹100; email ₹0–500; monitoring ₹0–500; backup storage ₹100–300. **Total: ₹2,200–5,400/month**, before separate staging costs, support, taxes or additional redundancy.
 
-Five institutes at ₹899/month each would bring in **₹4,495/month** after trials, assuming each fits Team Pro (up to 200 students and five teachers). At the high end, infrastructure alone exceeds that revenue by ₹905. Confirm actual institute sizes, recovery features and vendor pricing before committing to a hosting plan.
+Five institutes at ₹1,199/month each would bring in **₹5,995/month** after trials, assuming each fits Team Pro (51+ students, up to three teachers). At the high end, infrastructure (₹5,400) leaves ₹595 of that revenue. Confirm actual institute sizes, recovery features and vendor pricing before committing to a hosting plan.
 
 ## Progress log
 

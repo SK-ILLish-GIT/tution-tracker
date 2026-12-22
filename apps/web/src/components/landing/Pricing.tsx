@@ -61,7 +61,9 @@ export function Pricing() {
                 ? `For a tuition with up to ${teachers} teachers.`
                 : 'For a tuition with many teachers.'}
           </p>
-          <div className="mt-6 grid gap-5 sm:grid-cols-3">
+          <div
+            className={`mt-6 grid gap-5 ${options.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}
+          >
             {options.map((p) => (
               <Card key={p.plan} className="flex flex-col items-start p-5">
                 <h3 className="rounded-full border-2 border-ink bg-lavender px-3 py-1">{p.plan}</h3>
@@ -83,8 +85,8 @@ export function Pricing() {
         <div>
           <div className="font-medium">Custom</div>
           <p className="text-sm text-muted-foreground">
-            Bigger than these, or something special in mind? We’ll set a plan and price that suits
-            you.
+            For 4+ teachers or very large institutes: ₹1,999+ a month. Bigger than these, or
+            something special in mind? We’ll set a plan and price that suits you.
           </p>
         </div>
         <Button variant="outline" asChild className="shrink-0">
