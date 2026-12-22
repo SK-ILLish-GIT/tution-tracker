@@ -68,7 +68,11 @@ describe('cross-tenant isolation (row-level security)', () => {
     );
     expect(other.rowCount).toBe(0);
     // Approval, suspension and the web address stay with the platform role.
-    for (const set of ["status = 'active'", "approval_status = 'approved'", "slug = 'taken-slug'"]) {
+    for (const set of [
+      "status = 'active'",
+      "approval_status = 'approved'",
+      "slug = 'taken-slug'",
+    ]) {
       await expect(
         withTenant(ctx.db.app, a.instituteId, (c) =>
           c.query(`UPDATE institute SET ${set} WHERE id = $1`, [a.instituteId]),

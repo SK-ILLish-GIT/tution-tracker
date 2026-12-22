@@ -47,7 +47,9 @@ export default function TuitionsPage() {
       (r) =>
         test(r) &&
         (!q ||
-          [r.name, r.slug, r.ownerName ?? '', r.ownerEmail ?? ''].some((v) => v.toLowerCase().includes(q))),
+          [r.name, r.slug, r.ownerName ?? '', r.ownerEmail ?? ''].some((v) =>
+            v.toLowerCase().includes(q),
+          )),
     );
   }, [rows, query, filter]);
 
@@ -73,7 +75,9 @@ export default function TuitionsPage() {
             aria-pressed={filter === f.key}
             className={cn(
               'whitespace-nowrap rounded-full border px-3 py-1 text-sm',
-              filter === f.key ? 'border-transparent bg-accent text-accent-foreground' : 'text-muted-foreground',
+              filter === f.key
+                ? 'border-transparent bg-accent text-accent-foreground'
+                : 'text-muted-foreground',
             )}
           >
             {f.label}
@@ -109,7 +113,10 @@ export default function TuitionsPage() {
                       onClick={() => router.push(`/platform/tuitions/${r.id}`)}
                     >
                       <td className="px-4 py-3">
-                        <Link href={`/platform/tuitions/${r.id}`} className="font-medium hover:underline">
+                        <Link
+                          href={`/platform/tuitions/${r.id}`}
+                          className="font-medium hover:underline"
+                        >
                           {r.name}
                         </Link>
                         <div className="text-xs text-muted-foreground">
@@ -118,7 +125,9 @@ export default function TuitionsPage() {
                       </td>
                       <td className="px-3 py-3">{r.activeStudents}</td>
                       <td className="px-3 py-3">{r.teachers}</td>
-                      <td className="px-3 py-3">{r.monthlyPrice === null ? '—' : formatMoney(r.monthlyPrice)}</td>
+                      <td className="px-3 py-3">
+                        {r.monthlyPrice === null ? '—' : formatMoney(r.monthlyPrice)}
+                      </td>
                       <td className={cn('px-3 py-3', r.owes > 0 && 'text-destructive')}>
                         {r.owes > 0 ? formatMoney(r.owes) : '—'}
                       </td>
@@ -150,8 +159,14 @@ export default function TuitionsPage() {
                     <div className="mt-2 flex flex-wrap gap-x-4 text-sm text-muted-foreground">
                       <span>{count(r.activeStudents, 'student')}</span>
                       <span>{count(r.teachers, 'teacher')}</span>
-                      <span>{r.monthlyPrice === null ? slabText(r.slab) : `${formatMoney(r.monthlyPrice)} a month`}</span>
-                      {r.owes > 0 && <span className="text-destructive">Owes {formatMoney(r.owes)}</span>}
+                      <span>
+                        {r.monthlyPrice === null
+                          ? slabText(r.slab)
+                          : `${formatMoney(r.monthlyPrice)} a month`}
+                      </span>
+                      {r.owes > 0 && (
+                        <span className="text-destructive">Owes {formatMoney(r.owes)}</span>
+                      )}
                     </div>
                   </Card>
                 </Link>

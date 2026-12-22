@@ -41,7 +41,11 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
   // The student's tuitions, each with what they owe there.
   app.get('/me/tuitions', { preHandler: guard }, async (request) => {
     const sibs = await siblingsOf(app.db.platform, request.user.sub);
-    const { rows } = await app.db.platform.query<{ user_id: string; due: string; overdue: boolean }>(
+    const { rows } = await app.db.platform.query<{
+      user_id: string;
+      due: string;
+      overdue: boolean;
+    }>(
       `SELECT u.id AS user_id,
               coalesce(sum(i.amount_due - coalesce(p.paid, 0)), 0) AS due,
               coalesce(bool_or(i.due_date < (now() AT TIME ZONE ins.timezone)::date), false) AS overdue
@@ -78,7 +82,12 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
       createRefreshToken(c, target.institute_id, target.id),
     );
     setRefreshCookie(app, reply, cookie);
-    const user = { id: target.id, role: target.role, email: target.email, full_name: target.full_name };
+    const user = {
+      id: target.id,
+      role: target.role,
+      email: target.email,
+      full_name: target.full_name,
+    };
     return sessionBody(signAccessToken(app, user, target.institute_id), user, asInstitute(target));
   });
 
@@ -96,7 +105,11 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
     );
     return {
       profile: { fullName: person.full_name, email: person.email },
-      tuitions: tuitions.map((t) => ({ slug: t.slug, name: t.institute_name, status: t.institute_status })),
+      tuitions: tuitions.map((t) => ({
+        slug: t.slug,
+        name: t.institute_name,
+        status: t.institute_status,
+      })),
       requests: requests.rows,
     };
   });
@@ -104,7 +117,10 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
   // Ask to join a tuition with its code, or with the name from the teacher's link.
   app.post('/me/join', { preHandler: [personGuard] }, async (request, reply) => {
     const body = z
-      .object({ code: z.string().trim().min(4).max(20).optional(), slug: z.string().trim().min(1).max(60).optional() })
+      .object({
+        code: z.string().trim().min(4).max(20).optional(),
+        slug: z.string().trim().min(1).max(60).optional(),
+      })
       .refine((b) => b.code || b.slug, 'Give a tuition code or name')
       .parse(request.body);
     const where = body.code ? 'WHERE join_code = $1' : 'WHERE slug = $1';
@@ -167,7 +183,11 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
       [ids],
     );
     return {
-      tuitions: sibs.map((s) => ({ slug: s.slug, name: s.institute_name, current: s.id === request.user.sub })),
+      tuitions: sibs.map((s) => ({
+        slug: s.slug,
+        name: s.institute_name,
+        current: s.id === request.user.sub,
+      })),
       today: today.rows,
       fees: fees.rows.map((f) => ({ ...f, remaining: Number(f.remaining) })),
     };
@@ -212,8 +232,14 @@ export async function tuitionRoutes(app: FastifyInstance): Promise<void> {
     if (keys.length > 0) {
       const sets = keys.map((k, i) => `${cols[k]} = $${i + 2}`).join(', ');
       const values = keys.map((k) => body[k]);
-      await app.db.platform.query(`UPDATE person SET ${sets} WHERE id = $1`, [request.personId, ...values]);
-      await app.db.platform.query(`UPDATE app_user SET ${sets} WHERE person_id = $1`, [request.personId, ...values]);
+      await app.db.platform.query(`UPDATE person SET ${sets} WHERE id = $1`, [
+        request.personId,
+        ...values,
+      ]);
+      await app.db.platform.query(`UPDATE app_user SET ${sets} WHERE person_id = $1`, [
+        request.personId,
+        ...values,
+      ]);
     }
     return { ok: true };
   });

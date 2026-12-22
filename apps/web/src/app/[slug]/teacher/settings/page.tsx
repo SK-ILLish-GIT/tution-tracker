@@ -13,7 +13,8 @@ export default function Page() {
         <h1 className="text-2xl font-semibold">Settings</h1>
         <p className="text-sm text-muted-foreground">
           Tuition settings are for the admin.
-          {user.roles?.includes('admin') && ' Switch to the Admin view from your profile menu to open them.'}
+          {user.roles?.includes('admin') &&
+            ' Switch to the Admin view from your profile menu to open them.'}
         </p>
       </div>
     );

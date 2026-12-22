@@ -17,7 +17,9 @@ async function signIn(page: Page, role: 'admin' | 'teacher' | 'student') {
   await expect(page).toHaveURL(`/e2e/${student ? 'student' : 'teacher'}`);
 }
 
-test('student reload shares bounded refresh retries and recovers without signing in', async ({ page }) => {
+test('student reload shares bounded refresh retries and recovers without signing in', async ({
+  page,
+}) => {
   await signIn(page, 'student');
   const home = page.getByRole('heading', { name: 'Hi, Test' });
   await expect(home).toBeVisible();
@@ -38,7 +40,9 @@ test('student reload shares bounded refresh retries and recovers without signing
   expect(attempts).toBe(4);
 });
 
-test('rate-limited refresh respects Retry-After and a missing session requires login', async ({ page }) => {
+test('rate-limited refresh respects Retry-After and a missing session requires login', async ({
+  page,
+}) => {
   await signIn(page, 'teacher');
   let attempts = 0;
   await page.route('**/api/v1/auth/refresh', (route) => {
@@ -62,7 +66,9 @@ test('rate-limited refresh respects Retry-After and a missing session requires l
   expect(attempts).toBe(3);
 });
 
-test('an expired access token recovers from a temporary refresh failure during a page request', async ({ page }) => {
+test('an expired access token recovers from a temporary refresh failure during a page request', async ({
+  page,
+}) => {
   await signIn(page, 'student');
   await expect(page.getByRole('heading', { name: 'Your batches' })).toBeVisible();
   let attempts = 0;
@@ -86,8 +92,11 @@ test('a second tab and CSV download can renew without a new login', async ({ pag
   await tab.getByRole('tab', { name: 'Reports' }).click();
   const download = tab.getByRole('button', { name: 'Download overdue list (CSV)' });
   await expect(download).toBeVisible();
-  await tab.route('**/api/v1/reports/defaulters?format=csv', (route) =>
-    route.fulfill({ status: 401 }), { times: 1 });
+  await tab.route(
+    '**/api/v1/reports/defaulters?format=csv',
+    (route) => route.fulfill({ status: 401 }),
+    { times: 1 },
+  );
   await tab.route('**/api/v1/auth/refresh', (route) => route.abort(), { times: 1 });
   const file = tab.waitForEvent('download');
   await download.click();
@@ -162,10 +171,11 @@ test('teacher schedules and marks a local midnight class; student sees it on the
   await expect(present).toHaveAttribute('aria-pressed', 'true');
   await page.route(
     '**/checkin/approve-all',
-    (route) => route.fulfill({
-      status: 503,
-      json: { error: { code: 'UNAVAILABLE', message: 'Could not finish the class' } },
-    }),
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: 'UNAVAILABLE', message: 'Could not finish the class' } },
+      }),
     { times: 1 },
   );
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
@@ -240,9 +250,12 @@ test('super-admin filters analytics by tuition and dates, exports and resets', a
   await to.fill(day);
   const report = page.waitForResponse((res) => {
     const url = new URL(res.url());
-    return url.pathname === '/api/v1/platform/analytics' &&
+    return (
+      url.pathname === '/api/v1/platform/analytics' &&
       url.searchParams.get('instituteId') === id &&
-      url.searchParams.get('from') === day && url.searchParams.get('to') === day;
+      url.searchParams.get('from') === day &&
+      url.searchParams.get('to') === day
+    );
   });
   await apply.click();
   expect((await report).ok()).toBe(true);

@@ -109,7 +109,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!pick && body.as === 'institute' && all.length > 0) throw wrongDoor('institute');
       if (!pick) {
         // No tuition account: maybe a profile that has not joined one yet (students only).
-        for (const person of body.as === 'institute' ? [] : await personsByEmail(app.db.platform, body.email)) {
+        for (const person of body.as === 'institute'
+          ? []
+          : await personsByEmail(app.db.platform, body.email)) {
           if (await verifyPassword(person.password_hash, body.password)) {
             signInThrottle.clear(throttleKey);
             return personSession(reply, person);
@@ -232,7 +234,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const tuition = (
       await app.db.app.query<JoinTarget>(`${JOIN_TARGET_SQL} WHERE slug = $1`, [body.slug])
     ).rows[0];
-    if (!tuition) throw badRequest('INSTITUTE_UNAVAILABLE', 'This workspace is not accepting signups');
+    if (!tuition)
+      throw badRequest('INSTITUTE_UNAVAILABLE', 'This workspace is not accepting signups');
     const person = await profileFor(body);
     const result = await requestToJoin(app, tuition, person);
     if (result.status === 'member') {
@@ -340,7 +343,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const body = z
       .object({ slug: z.string().min(1).max(60).optional(), email: z.string().email() })
       .parse(request.body);
-    const generic = { message: 'If that account exists, we have emailed a link to reset the password.' };
+    const generic = {
+      message: 'If that account exists, we have emailed a link to reset the password.',
+    };
     // Sends the reset link for one tuition's account, under that tuition's row-level security.
     const sendTenantReset = async (institute: { id: string; name: string }, email: string) => {
       const issued = await withTenant(app.db.app, institute.id, async (c) => {
@@ -437,8 +442,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       );
       const personId = used.rows[0]?.person_id;
       if (!personId) throw invalid();
-      await app.db.platform.query('UPDATE person SET password_hash = $2 WHERE id = $1', [personId, passwordHash]);
-      await app.db.platform.query('UPDATE app_user SET password_hash = $2 WHERE person_id = $1', [personId, passwordHash]);
+      await app.db.platform.query('UPDATE person SET password_hash = $2 WHERE id = $1', [
+        personId,
+        passwordHash,
+      ]);
+      await app.db.platform.query('UPDATE app_user SET password_hash = $2 WHERE person_id = $1', [
+        personId,
+        passwordHash,
+      ]);
       await revokeAllPersonRefresh(app.db.platform, personId);
       await app.db.platform.query(
         `UPDATE refresh_token SET revoked_at = now()

@@ -131,10 +131,9 @@ export async function approvedTeacher(ctx: TestCtx, adminToken: string): Promise
   ]);
   // The owner registers as an admin who also teaches. Most tests drive the Teacher view and let
   // teachers handle fees, as before; `adminToken` is the same person in the Admin view.
-  await ctx.db.platform.query(
-    "UPDATE institute SET fees_handled_by = 'teacher' WHERE id = $1",
-    [t.instituteId],
-  );
+  await ctx.db.platform.query("UPDATE institute SET fees_handled_by = 'teacher' WHERE id = $1", [
+    t.instituteId,
+  ]);
   await ctx.db.platform.query("UPDATE app_user SET view_as = 'teacher' WHERE institute_id = $1", [
     t.instituteId,
   ]);
@@ -153,7 +152,13 @@ export async function approvedTeacher(ctx: TestCtx, adminToken: string): Promise
     payload: { role: 'teacher' },
   });
   const token = back.json().accessToken as string;
-  return { slug: t.slug, email: t.email, instituteId: t.instituteId, token, adminToken: ownerAdmin };
+  return {
+    slug: t.slug,
+    email: t.email,
+    instituteId: t.instituteId,
+    token,
+    adminToken: ownerAdmin,
+  };
 }
 
 export async function newStudent(ctx: TestCtx, slug: string) {

@@ -79,7 +79,10 @@ export async function instituteRoutes(app: FastifyInstance): Promise<void> {
   // Public profile used on the student signup page. Only approved workspaces are visible.
   // What anyone may see about a tuition before they are in it: who teaches, what, and which batches.
   // No fees, no student numbers, nothing from inside.
-  const publicInfo = async (instituteId: string, base: { name: string; slug: string; subject: string | null; contact_phone: string | null }) => {
+  const publicInfo = async (
+    instituteId: string,
+    base: { name: string; slug: string; subject: string | null; contact_phone: string | null },
+  ) => {
     const batches = await withTenant(app.db.app, instituteId, async (c) => {
       const { rows } = await c.query<{ id: string; name: string; subject: string | null }>(
         "SELECT id, name, subject FROM batch WHERE status = 'active' ORDER BY name",

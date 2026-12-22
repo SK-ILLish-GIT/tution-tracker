@@ -21,7 +21,11 @@ export function createDb(
   // Platform-wide reports and date defaults use IST even on a UTC host.
   // Tuition-specific calendar dates use AT TIME ZONE institute.timezone.
   const options = '-c timezone=Asia/Kolkata';
-  const app = new pg.Pool({ ...connectionConfig(urls.app, pool.ca), max: pool.appMax ?? 10, options });
+  const app = new pg.Pool({
+    ...connectionConfig(urls.app, pool.ca),
+    max: pool.appMax ?? 10,
+    options,
+  });
   const platform = new pg.Pool({
     ...connectionConfig(urls.platform, pool.ca),
     max: pool.platformMax ?? 3,

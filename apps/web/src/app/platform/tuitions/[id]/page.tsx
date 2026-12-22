@@ -83,10 +83,21 @@ export default function TuitionDetail() {
   }, [load, request]);
 
   async function act(action: Action) {
-    if (action === 'suspend' && !confirm('Make this tuition read-only? Its people can look but not change anything.')) return;
+    if (
+      action === 'suspend' &&
+      !confirm('Make this tuition read-only? Its people can look but not change anything.')
+    )
+      return;
     try {
       await request(`/platform/institutes/${id}/${action}`, { method: 'POST', body: {} });
-      toast.success({ approve: 'Approved', reject: 'Rejected', suspend: 'Suspended', reactivate: 'Reactivated' }[action]);
+      toast.success(
+        {
+          approve: 'Approved',
+          reject: 'Rejected',
+          suspend: 'Suspended',
+          reactivate: 'Reactivated',
+        }[action],
+      );
       await load();
     } catch (err) {
       toast.error(describeError(err));
@@ -95,7 +106,10 @@ export default function TuitionDetail() {
 
   async function setHandler(handledBy: 'admin' | 'teacher') {
     try {
-      await request(`/platform/institutes/${id}/fees-handler`, { method: 'POST', body: { handledBy } });
+      await request(`/platform/institutes/${id}/fees-handler`, {
+        method: 'POST',
+        body: { handledBy },
+      });
       toast.success('Saved');
       await load();
     } catch (err) {
@@ -105,8 +119,13 @@ export default function TuitionDetail() {
 
   async function setPlan(planName: string | null) {
     try {
-      await request(`/platform/institutes/${id}/subscription`, { method: 'PATCH', body: { planName } });
-      toast.success(planName ? `Plan set to ${planName}` : 'The bill will pick the cheapest plan that fits');
+      await request(`/platform/institutes/${id}/subscription`, {
+        method: 'PATCH',
+        body: { planName },
+      });
+      toast.success(
+        planName ? `Plan set to ${planName}` : 'The bill will pick the cheapest plan that fits',
+      );
       await load();
     } catch (err) {
       toast.error(describeError(err));
@@ -142,7 +161,10 @@ export default function TuitionDetail() {
   }
 
   const back = (
-    <Link href="/platform/tuitions" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+    <Link
+      href="/platform/tuitions"
+      className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+    >
       <ArrowLeft className="h-4 w-4" /> Tuitions
     </Link>
   );
@@ -173,10 +195,10 @@ export default function TuitionDetail() {
       : t.planName && t.slab
         ? `${slabText(t.slab)}${t.overLimit ? ' · over its limit' : ''}`
         : t.slab
-        ? slabText(t.slab)
-        : t.activeStudents === 0
-          ? 'No students yet'
-          : 'Custom: set a price';
+          ? slabText(t.slab)
+          : t.activeStudents === 0
+            ? 'No students yet'
+            : 'Custom: set a price';
 
   return (
     <div className="space-y-4">
@@ -255,7 +277,9 @@ export default function TuitionDetail() {
                     ) : inv.status === 'void' ? (
                       <Pill tone="muted">Cancelled</Pill>
                     ) : (
-                      <Pill tone={inv.overdue ? 'bad' : 'warn'}>{inv.overdue ? 'Overdue' : 'Due'}</Pill>
+                      <Pill tone={inv.overdue ? 'bad' : 'warn'}>
+                        {inv.overdue ? 'Overdue' : 'Due'}
+                      </Pill>
                     )
                   }
                   meta={`${count(inv.students, 'student')} · due ${formatDate(inv.dueDate)}`}
@@ -265,11 +289,19 @@ export default function TuitionDetail() {
                     inv.status === 'due' ? (
                       <>
                         {inv.paid === 0 && (
-                          <Button size="sm" variant="ghost" onClick={() => voidInvoice(inv.id, inv.period)}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => voidInvoice(inv.id, inv.period)}
+                          >
                             Cancel bill
                           </Button>
                         )}
-                        <Button size="sm" variant="outline" onClick={() => setPaying(paying === inv.id ? null : inv.id)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setPaying(paying === inv.id ? null : inv.id)}
+                        >
                           Record payment
                         </Button>
                       </>
@@ -283,7 +315,11 @@ export default function TuitionDetail() {
                       onCancel={() => setPaying(null)}
                       onDone={(restored) => {
                         setPaying(null);
-                        toast.success(restored ? 'Payment recorded. This tuition can make changes again.' : 'Payment recorded');
+                        toast.success(
+                          restored
+                            ? 'Payment recorded. This tuition can make changes again.'
+                            : 'Payment recorded',
+                        );
                         void load();
                       }}
                     />
@@ -302,7 +338,10 @@ export default function TuitionDetail() {
                 className="h-9 w-36"
                 placeholder="Admin"
                 value={t.feesHandledBy}
-                options={[{ value: 'admin', label: 'Admin' }, { value: 'teacher', label: 'Teachers' }]}
+                options={[
+                  { value: 'admin', label: 'Admin' },
+                  { value: 'teacher', label: 'Teachers' },
+                ]}
                 onPick={(v) => void setHandler(v as 'admin' | 'teacher')}
               />
             </Row>
@@ -312,7 +351,10 @@ export default function TuitionDetail() {
                 className="h-9 w-44"
                 placeholder="Automatic"
                 value={t.planName ?? ''}
-                options={[{ value: '', label: 'Automatic' }, ...planNames.map((n) => ({ value: n, label: n }))]}
+                options={[
+                  { value: '', label: 'Automatic' },
+                  ...planNames.map((n) => ({ value: n, label: n })),
+                ]}
                 onPick={(v) => void setPlan(v || null)}
               />
             </Row>

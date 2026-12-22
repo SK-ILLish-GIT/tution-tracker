@@ -27,7 +27,11 @@ export function JoinCodeBox() {
       const found = await api<Found>(`/public/join/${clean}`);
       router.push(`/${found.slug}`);
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 404 ? 'No tuition found. Check the code.' : describeError(err));
+      setError(
+        err instanceof ApiError && err.status === 404
+          ? 'No tuition found. Check the code.'
+          : describeError(err),
+      );
       setBusy(false);
     }
   }

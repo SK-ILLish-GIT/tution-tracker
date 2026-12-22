@@ -53,7 +53,10 @@ export async function noticeRoutes(app: FastifyInstance): Promise<void> {
       // The admin writes to everyone or to any batch. A teacher writes only to their own batches.
       if (body.batchId) await assertBatch(c, request, body.batchId);
       else if (request.user.role !== 'admin') {
-        throw forbidden('ADMIN_ONLY', 'Only the admin can write to everyone. Pick one of your batches.');
+        throw forbidden(
+          'ADMIN_ONLY',
+          'Only the admin can write to everyone. Pick one of your batches.',
+        );
       }
       const { rows } = await c.query<{ id: string }>(
         `INSERT INTO notice (institute_id, batch_id, author_id, title, body)
@@ -146,10 +149,11 @@ export async function noticeRoutes(app: FastifyInstance): Promise<void> {
         [id, ownerScope(request)],
       );
       if (!before.rows[0]) throw notFound('Notice not found');
-      await c.query(
-        'UPDATE notice SET title = $2, body = $3, edited_at = now() WHERE id = $1',
-        [id, body.title ?? before.rows[0].title, body.body ?? before.rows[0].body],
-      );
+      await c.query('UPDATE notice SET title = $2, body = $3, edited_at = now() WHERE id = $1', [
+        id,
+        body.title ?? before.rows[0].title,
+        body.body ?? before.rows[0].body,
+      ]);
       await audit(c, {
         instituteId: tenantId,
         actorId: request.user.sub,

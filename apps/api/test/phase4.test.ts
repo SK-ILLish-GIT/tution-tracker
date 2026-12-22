@@ -252,7 +252,9 @@ describe('remind all overdue', () => {
       "UPDATE invoice SET due_date = (now() AT TIME ZONE 'Asia/Kolkata')::date - 3 WHERE id = $1",
       [lateInv.id],
     );
-    expect((await call('POST', '/invoices/remind-overdue', late.student.token)).statusCode).toBe(403);
+    expect((await call('POST', '/invoices/remind-overdue', late.student.token)).statusCode).toBe(
+      403,
+    );
 
     const first = await call('POST', '/invoices/remind-overdue', t.token);
     expect(first.statusCode).toBe(200);
@@ -301,15 +303,24 @@ describe('notices', () => {
   it('lets the teacher edit a notice, marks it edited, and stops students editing', async () => {
     const t = await approvedTeacher(ctx, adminToken);
     const a = await enrolled(t, { name: 'Edit batch' });
-    const made = await call('POST', '/notices', t.adminToken, { title: 'Test on Mondy', body: 'Chapters 1 to 3.' });
+    const made = await call('POST', '/notices', t.adminToken, {
+      title: 'Test on Mondy',
+      body: 'Chapters 1 to 3.',
+    });
     const id = made.json().notice.id as string;
     const res = await call('PATCH', `/notices/${id}`, t.adminToken, { title: 'Test on Monday' });
     expect(res.statusCode).toBe(200);
     expect(res.json().notice).toMatchObject({ title: 'Test on Monday', body: 'Chapters 1 to 3.' });
     expect(res.json().notice.editedAt).not.toBeNull();
-    expect((await call('PATCH', `/notices/${id}`, a.student.token, { title: 'x' })).statusCode).toBe(403);
-    expect((await call('PATCH', `/notices/${id}`, t.adminToken, { title: '' })).statusCode).toBe(400);
-    expect((await call('PATCH', `/notices/${id}`, t.adminToken, { batchId: a.batchId })).statusCode).toBe(400);
+    expect(
+      (await call('PATCH', `/notices/${id}`, a.student.token, { title: 'x' })).statusCode,
+    ).toBe(403);
+    expect((await call('PATCH', `/notices/${id}`, t.adminToken, { title: '' })).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await call('PATCH', `/notices/${id}`, t.adminToken, { batchId: a.batchId })).statusCode,
+    ).toBe(400);
   });
 
   it('flags notices as new for a student until they open the page', async () => {
@@ -353,8 +364,9 @@ describe('notices', () => {
 
   it('can be deleted by the teacher, and not by another teacher', async () => {
     const other = await approvedTeacher(ctx, adminToken);
-    const id = (await call('POST', '/notices', teacher.adminToken, { title: 'Temp', body: 'y' })).json()
-      .notice.id as string;
+    const id = (
+      await call('POST', '/notices', teacher.adminToken, { title: 'Temp', body: 'y' })
+    ).json().notice.id as string;
     expect((await call('DELETE', `/notices/${id}`, other.token)).statusCode).toBe(404);
     expect((await call('DELETE', `/notices/${id}`, teacher.adminToken)).statusCode).toBe(204);
     expect((await call('DELETE', `/notices/${id}`, teacher.adminToken)).statusCode).toBe(404);

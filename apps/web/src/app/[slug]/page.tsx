@@ -84,7 +84,9 @@ export default function TuitionPage() {
 
   return (
     <main className="mx-auto grid max-w-5xl items-start gap-6 px-5 py-8 sm:py-12 md:grid-cols-2 md:gap-10">
-      <Link href="/?for=student" className="mx-auto flex md:col-span-2"><Brand /></Link>
+      <Link href="/?for=student" className="mx-auto flex md:col-span-2">
+        <Brand />
+      </Link>
       {info === null ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : (
@@ -113,7 +115,11 @@ export default function TuitionPage() {
           </p>
         </Card>
       ) : (
-        <form onSubmit={onSubmit} className="clay-panel space-y-4 p-5 sm:p-7" aria-label="Create your profile">
+        <form
+          onSubmit={onSubmit}
+          className="clay-panel space-y-4 p-5 sm:p-7"
+          aria-label="Create your profile"
+        >
           <div>
             <h1 className="text-2xl font-semibold">Create your profile</h1>
             <p className="mt-1 text-sm text-muted-foreground">

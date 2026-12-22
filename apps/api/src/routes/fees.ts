@@ -229,7 +229,7 @@ export async function feeRoutes(app: FastifyInstance): Promise<void> {
     const tenantId = request.tenant!.id;
     try {
       const claim = await withTenant(app.db.app, tenantId, async (c) => {
-        if (body.paidOn > await instituteToday(c, tenantId))
+        if (body.paidOn > (await instituteToday(c, tenantId)))
           throw badRequest('FUTURE_DATE', 'The payment date cannot be in the future');
         const inv = await loadInvoice(c, id, true);
         // Same answer for someone else's invoice as for one that does not exist.

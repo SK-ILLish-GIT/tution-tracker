@@ -57,7 +57,9 @@ export function StudentProfile() {
   const [error, setError] = useState<string | null>(null);
   // Taking a student out of the tuition is the admin's call.
   const canWrite =
-    user?.role === 'admin' && institute?.approvalStatus === 'approved' && institute.status === 'active';
+    user?.role === 'admin' &&
+    institute?.approvalStatus === 'approved' &&
+    institute.status === 'active';
   const today = dateKey(timeZone);
 
   const load = useCallback(async () => {

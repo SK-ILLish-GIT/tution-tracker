@@ -14,7 +14,12 @@ import { basePath } from '@/lib/paths';
 type Door = 'student' | 'institute';
 
 const DOORS: { id: Door; label: string; icon: typeof Building2; hint: string }[] = [
-  { id: 'institute', label: 'Institute', icon: Building2, hint: 'For admins and teachers of a tuition.' },
+  {
+    id: 'institute',
+    label: 'Institute',
+    icon: Building2,
+    hint: 'For admins and teachers of a tuition.',
+  },
   {
     id: 'student',
     label: 'Student',
@@ -113,12 +118,7 @@ function LoginForm() {
     >
       <div role="group" aria-label="Sign in as" className="clay-choice">
         {DOORS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={door === id}
-            onClick={() => pick(id)}
-          >
+          <button key={id} type="button" aria-pressed={door === id} onClick={() => pick(id)}>
             <Icon className="h-4 w-4" aria-hidden /> {label}
           </button>
         ))}
@@ -127,7 +127,14 @@ function LoginForm() {
       <p className="mb-3 min-h-10 pt-2 text-xs text-muted-foreground">{current.hint}</p>
 
       <form onSubmit={onSubmit} className="space-y-4">
-        <AuthField label="Email" name="email" type="email" required autoComplete="username" placeholder="you@example.com" />
+        <AuthField
+          label="Email"
+          name="email"
+          type="email"
+          required
+          autoComplete="username"
+          placeholder="you@example.com"
+        />
         <AuthField
           label="Password"
           name="password"

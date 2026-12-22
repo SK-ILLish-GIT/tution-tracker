@@ -104,9 +104,14 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
   // Student: attendance per batch. Only held (marked) classes count; cancelled ones never do.
   app.get('/me/attendance', { preHandler: [tenantGuard] }, async (request) => {
     if (request.user.role !== 'student') throw forbidden();
-    const { month } = z.object({
-      month: z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/).optional(),
-    }).parse(request.query);
+    const { month } = z
+      .object({
+        month: z
+          .string()
+          .regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/)
+          .optional(),
+      })
+      .parse(request.query);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       const totals = await c.query<{
         batch_id: string;
@@ -149,7 +154,11 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
         streak += 1;
       }
       // The teacher's name and the contact number they chose to share with students.
-      const teacher = await c.query<{ full_name: string | null; contact_phone: string | null; warn: number }>(
+      const teacher = await c.query<{
+        full_name: string | null;
+        contact_phone: string | null;
+        warn: number;
+      }>(
         `SELECT u.full_name, i.contact_phone, i.low_attendance_pct AS warn
            FROM institute i
            LEFT JOIN app_user u ON u.institute_id = i.id AND u.role = 'admin' AND u.status = 'active'
@@ -158,7 +167,13 @@ export async function attendanceRoutes(app: FastifyInstance): Promise<void> {
         [request.tenant!.id],
       );
       // Default to the graph window; the calendar can request any complete month.
-      const history = await c.query<{ batch_id: string; session_id: string; starts_at: Date; day: string; status: string }>(
+      const history = await c.query<{
+        batch_id: string;
+        session_id: string;
+        starts_at: Date;
+        day: string;
+        status: string;
+      }>(
         `SELECT s.batch_id, s.id AS session_id, s.starts_at,
                 to_char(s.starts_at AT TIME ZONE i.timezone, 'YYYY-MM-DD') AS day,
                 CASE WHEN s.status = 'cancelled' THEN 'cancelled' ELSE a.status END AS status

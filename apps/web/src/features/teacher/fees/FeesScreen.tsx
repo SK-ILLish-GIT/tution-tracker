@@ -75,8 +75,8 @@ export function FeesScreen() {
       <h1 className="text-3xl">Fees</h1>
       {!handles && (
         <p className="text-sm text-muted-foreground">
-          Fees are handled by the {handler === 'admin' ? 'admin' : 'teachers'}. You can look, but not
-          change them.
+          Fees are handled by the {handler === 'admin' ? 'admin' : 'teachers'}. You can look, but
+          not change them.
         </p>
       )}
 
@@ -89,7 +89,9 @@ export function FeesScreen() {
         <div className="grid grid-cols-2 gap-3">
           <Card className="bg-lavender p-4">
             <div className="text-sm font-bold">To collect</div>
-            <div className="break-words text-xl font-extrabold">{formatMoney(summary.outstanding)}</div>
+            <div className="break-words text-xl font-extrabold">
+              {formatMoney(summary.outstanding)}
+            </div>
             <div
               className={
                 summary.overdue > 0 ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'
@@ -104,7 +106,9 @@ export function FeesScreen() {
           </Card>
           <Card className="bg-mint p-4">
             <div className="text-sm font-bold">Collected this month</div>
-            <div className="break-words text-xl font-extrabold">{formatMoney(summary.collectedThisMonth)}</div>
+            <div className="break-words text-xl font-extrabold">
+              {formatMoney(summary.collectedThisMonth)}
+            </div>
             <div className="mt-2 rounded-full border-2 border-ink bg-card" aria-hidden>
               <div className="h-1.5 rounded-full bg-success" style={{ width: `${paidShare}%` }} />
             </div>

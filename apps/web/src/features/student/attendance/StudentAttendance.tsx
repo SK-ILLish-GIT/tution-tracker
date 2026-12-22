@@ -198,9 +198,7 @@ function Calendar({ entries, batch }: { entries: Entry[]; batch: string }) {
         <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => shift(-1)}>
           <ChevronLeft className="h-5 w-5" />
         </Button>
-        <h2 className="font-medium">
-          {monthLabel(month)}
-        </h2>
+        <h2 className="font-medium">{monthLabel(month)}</h2>
         <Button
           variant="ghost"
           size="icon"

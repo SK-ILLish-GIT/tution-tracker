@@ -71,8 +71,9 @@ export default function PlatformBilling() {
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Tuitions are billed on the 1st for the month that just ended, on the cheapest plan that fits their peak students and
-        teachers. The first month after signing up is free. A bill more than 30 days overdue makes the tuition read-only until it is paid.
+        Tuitions are billed on the 1st for the month that just ended, on the cheapest plan that fits
+        their peak students and teachers. The first month after signing up is free. A bill more than
+        30 days overdue makes the tuition read-only until it is paid.
       </p>
 
       {summary === null ? (

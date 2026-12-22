@@ -78,7 +78,10 @@ export function effectiveSlab(
   students: number,
   teachers: number,
 ): Slab | undefined {
-  return (chosen ? slabs.find((s) => planName(s) === chosen) : undefined) ?? pickSlab(slabs, students, teachers);
+  return (
+    (chosen ? slabs.find((s) => planName(s) === chosen) : undefined) ??
+    pickSlab(slabs, students, teachers)
+  );
 }
 
 /**
@@ -87,7 +90,13 @@ export function effectiveSlab(
  * than that is custom. Returns a message when something is wrong.
  */
 export function validateSlabs(
-  slabs: { name?: string; label?: string; maxTeachers?: number | null; minStudents: number; maxStudents: number | null }[],
+  slabs: {
+    name?: string;
+    label?: string;
+    maxTeachers?: number | null;
+    minStudents: number;
+    maxStudents: number | null;
+  }[],
 ): string | null {
   if (slabs.length === 0) return 'Add at least one plan';
   const plans = new Map<string, typeof slabs>();
@@ -152,11 +161,17 @@ export async function planLimits(
   const chosen = sub.rows[0]?.plan_name;
   if (!chosen) return null;
   const slab = (await currentSlabs(client)).find((s) => planName(s) === chosen);
-  return slab ? { plan: chosen, maxStudents: slab.maxStudents, maxTeachers: slab.maxTeachers } : null;
+  return slab
+    ? { plan: chosen, maxStudents: slab.maxStudents, maxTeachers: slab.maxTeachers }
+    : null;
 }
 
 // Archived enrollments remain for historical billing, but no longer occupy seats.
-export async function currentStudentCount(client: pg.PoolClient, instituteId: string, except?: string) {
+export async function currentStudentCount(
+  client: pg.PoolClient,
+  instituteId: string,
+  except?: string,
+) {
   const { rows } = await client.query<{ n: number }>(
     `SELECT count(DISTINCT e.student_id)::int AS n
        FROM enrollment e JOIN batch b ON b.id = e.batch_id
@@ -295,7 +310,12 @@ export async function generatePlatformInvoices(
     for (const p of periods) {
       const students = await peakActiveStudents(pool, inst.id, p.period, p.last_day);
       if (students === 0) continue; // nothing to bill
-      const slab = effectiveSlab(slabs, inst.plan_name, students, await teachersAt(pool, inst.id, p.last_day));
+      const slab = effectiveSlab(
+        slabs,
+        inst.plan_name,
+        students,
+        await teachersAt(pool, inst.id, p.last_day),
+      );
       const price = inst.custom_price ?? slab?.monthlyPrice ?? null;
       if (price === null) {
         result.needsPrice.push({ instituteId: inst.id, period: p.period, students });

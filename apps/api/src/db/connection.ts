@@ -12,7 +12,9 @@ export function connectionConfig(
 
   // node-postgres replaces the entire ssl object if the URL also supplies TLS options.
   if ([...url.searchParams.keys()].some((key) => key.startsWith('ssl'))) {
-    throw new Error('Remove ssl options from the PostgreSQL URL; use DATABASE_CA_CERT for a custom CA');
+    throw new Error(
+      'Remove ssl options from the PostgreSQL URL; use DATABASE_CA_CERT for a custom CA',
+    );
   }
   return {
     connectionString,

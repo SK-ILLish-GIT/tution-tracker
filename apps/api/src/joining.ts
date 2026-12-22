@@ -108,7 +108,10 @@ export async function requestToJoin(
       return { status: 'member', user };
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw conflict('EMAIL_TAKEN', 'A different account with this email is already in that tuition');
+        throw conflict(
+          'EMAIL_TAKEN',
+          'A different account with this email is already in that tuition',
+        );
       }
       throw err;
     }

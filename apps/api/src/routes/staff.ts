@@ -42,7 +42,8 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
         [request.user.sub],
       );
       const row = u.rows[0];
-      if (!row || !canActAs(row, role)) throw forbidden('NOT_YOUR_VIEW', 'You do not have that view');
+      if (!row || !canActAs(row, role))
+        throw forbidden('NOT_YOUR_VIEW', 'You do not have that view');
       await c.query('UPDATE app_user SET view_as = $2 WHERE id = $1', [row.id, role]);
       const i = await c.query<SessionInstitute>(
         'SELECT id, slug, name, timezone, approval_status, status, fees_handled_by FROM institute WHERE id = $1',
@@ -137,7 +138,10 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
         );
       }
       await c.query("UPDATE app_user SET status = 'inactive' WHERE id = $1", [id]);
-      await c.query('UPDATE refresh_token SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+      await c.query(
+        'UPDATE refresh_token SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
+        [id],
+      );
       await audit(c, {
         instituteId: tenantId,
         actorId: request.user.sub,
@@ -154,8 +158,12 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
     const { alsoTeaches } = z.object({ alsoTeaches: z.boolean() }).parse(request.body);
     return withTenant(app.db.app, request.tenant!.id, async (c) => {
       if (alsoTeaches) {
-        const me = await c.query<{ also_teaches: boolean }>('SELECT also_teaches FROM app_user WHERE id = $1', [request.user.sub]);
-        if (!me.rows[0]?.also_teaches) await assertPlanRoom(c, request.tenant!.id, { teacher: true });
+        const me = await c.query<{ also_teaches: boolean }>(
+          'SELECT also_teaches FROM app_user WHERE id = $1',
+          [request.user.sub],
+        );
+        if (!me.rows[0]?.also_teaches)
+          await assertPlanRoom(c, request.tenant!.id, { teacher: true });
       }
       if (!alsoTeaches) {
         const owned = await c.query<{ n: number }>(
@@ -234,7 +242,13 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
         const created = await c.query<SessionUser>(
           `INSERT INTO app_user (institute_id, role, email, password_hash, full_name, phone)
            VALUES ($1, 'teacher', $2, $3, $4, $5) RETURNING id, role, email, full_name`,
-          [inv.institute_id, body.email.toLowerCase(), passwordHash, body.fullName, body.phone ?? null],
+          [
+            inv.institute_id,
+            body.email.toLowerCase(),
+            passwordHash,
+            body.fullName,
+            body.phone ?? null,
+          ],
         );
         const user = created.rows[0]!;
         await c.query('UPDATE staff_invite SET used_by = $2 WHERE id = $1', [inv.id, user.id]);
@@ -259,7 +273,9 @@ export async function staffRoutes(app: FastifyInstance): Promise<void> {
       };
       return reply
         .code(201)
-        .send(sessionBody(signAccessToken(app, result.user, inv.institute_id), result.user, institute));
+        .send(
+          sessionBody(signAccessToken(app, result.user, inv.institute_id), result.user, institute),
+        );
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw conflict('EMAIL_TAKEN', 'Someone with this email is already in this tuition');

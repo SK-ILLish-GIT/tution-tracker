@@ -159,7 +159,9 @@ describe('configuration', () => {
         from: config.MAIL_FROM,
         to: t.email,
         subject: `Reset your ${t.slug} Classes password`,
-        text: expect.stringContaining(`${config.WEB_ORIGIN}/reset-password?token=${t.instituteId}.`),
+        text: expect.stringContaining(
+          `${config.WEB_ORIGIN}/reset-password?token=${t.instituteId}.`,
+        ),
       });
       await c.app.inject({
         method: 'POST',
@@ -210,11 +212,13 @@ describe('client addresses and rate limits', () => {
       const c = await limited({ TRUST_RAILWAY_EDGE: trust, REFRESH_RATE_LIMIT_MAX: '1' });
       try {
         const refresh = async (ip: string) =>
-          (await c.app.inject({
-            method: 'POST',
-            url: '/api/v1/auth/refresh',
-            headers: { 'x-real-ip': ip },
-          })).statusCode;
+          (
+            await c.app.inject({
+              method: 'POST',
+              url: '/api/v1/auth/refresh',
+              headers: { 'x-real-ip': ip },
+            })
+          ).statusCode;
         expect(await refresh('192.0.2.10')).toBe(401);
         expect(await refresh('192.0.2.10')).toBe(429);
         expect(await refresh('192.0.2.11')).toBe(trust === 'true' ? 401 : 429);

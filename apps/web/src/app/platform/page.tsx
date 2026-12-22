@@ -31,13 +31,14 @@ interface Dashboard {
   attention: { id: string; name: string; slug: string; kind: string; days?: number }[];
 }
 
-const ATTENTION: Record<string, { tone: 'bad' | 'warn' | 'muted'; label: (d?: number) => string }> = {
-  overdue: { tone: 'bad', label: (d) => `Overdue ${d} days` },
-  needs_price: { tone: 'warn', label: () => 'Needs a price' },
-  over_limit: { tone: 'warn', label: () => 'Over its plan' },
-  read_only_unpaid: { tone: 'bad', label: () => 'Read-only, unpaid' },
-  suspended: { tone: 'muted', label: () => 'Suspended' },
-};
+const ATTENTION: Record<string, { tone: 'bad' | 'warn' | 'muted'; label: (d?: number) => string }> =
+  {
+    overdue: { tone: 'bad', label: (d) => `Overdue ${d} days` },
+    needs_price: { tone: 'warn', label: () => 'Needs a price' },
+    over_limit: { tone: 'warn', label: () => 'Over its plan' },
+    read_only_unpaid: { tone: 'bad', label: () => 'Read-only, unpaid' },
+    suspended: { tone: 'muted', label: () => 'Suspended' },
+  };
 
 // Home of the console: the numbers, who is waiting to be let in, and what needs a look.
 export default function PlatformHome() {
@@ -107,7 +108,10 @@ export default function PlatformHome() {
               data.pending.map((p) => (
                 <div key={p.id} className="space-y-3 p-4">
                   <div>
-                    <Link href={`/platform/tuitions/${p.id}`} className="font-medium hover:underline">
+                    <Link
+                      href={`/platform/tuitions/${p.id}`}
+                      className="font-medium hover:underline"
+                    >
                       {p.name}
                     </Link>{' '}
                     <span className="text-sm text-muted-foreground">/{p.slug}</span>
@@ -124,7 +128,10 @@ export default function PlatformHome() {
                         className="h-9 w-36"
                         placeholder="Admin"
                         value={fees[p.id] ?? 'admin'}
-                        options={[{ value: 'admin', label: 'Admin' }, { value: 'teacher', label: 'Teachers' }]}
+                        options={[
+                          { value: 'admin', label: 'Admin' },
+                          { value: 'teacher', label: 'Teachers' },
+                        ]}
                         onPick={(v) => setFees({ ...fees, [p.id]: v as 'admin' | 'teacher' })}
                       />
                     </span>

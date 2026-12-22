@@ -17,7 +17,9 @@ export interface SessionUser {
 }
 
 /** The views this account can use: an admin may also teach. */
-export function rolesOf(u: Pick<SessionUser, 'role' | 'also_teaches'>): ('admin' | 'teacher' | 'student')[] {
+export function rolesOf(
+  u: Pick<SessionUser, 'role' | 'also_teaches'>,
+): ('admin' | 'teacher' | 'student')[] {
   if (u.role === 'admin') return u.also_teaches ? ['admin', 'teacher'] : ['admin'];
   return [u.role];
 }
@@ -77,7 +79,10 @@ export async function createRefreshToken(
 }
 
 export function signAccessToken(app: FastifyInstance, user: SessionUser, instituteId: string) {
-  return app.jwt.sign({ sub: user.id, role: activeRole(user), inst: instituteId }, { expiresIn: '15m' });
+  return app.jwt.sign(
+    { sub: user.id, role: activeRole(user), inst: instituteId },
+    { expiresIn: '15m' },
+  );
 }
 
 export function sessionBody(accessToken: string, user: SessionUser, institute: SessionInstitute) {
@@ -113,7 +118,12 @@ export function personSessionBody(
 ) {
   return {
     accessToken,
-    user: { id: person.id, role: 'person' as const, email: person.email, fullName: person.full_name },
+    user: {
+      id: person.id,
+      role: 'person' as const,
+      email: person.email,
+      fullName: person.full_name,
+    },
     institute: null,
   };
 }

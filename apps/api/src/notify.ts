@@ -48,7 +48,10 @@ export async function adminIds(client: pg.PoolClient): Promise<string[]> {
 }
 
 /** Admins, plus a batch's own teacher when that batch has one who is not an admin already. */
-export async function adminsAndTeacherOf(client: pg.PoolClient, batchId: string): Promise<string[]> {
+export async function adminsAndTeacherOf(
+  client: pg.PoolClient,
+  batchId: string,
+): Promise<string[]> {
   const ids = new Set(await adminIds(client));
   const { rows } = await client.query<{ id: string }>(
     `SELECT u.id FROM batch b JOIN app_user u ON u.id = b.owner_teacher_id

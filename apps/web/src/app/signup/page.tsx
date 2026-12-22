@@ -55,7 +55,14 @@ export default function SignupPage() {
       <form onSubmit={onSubmit} className="space-y-4">
         <AuthField label="Your name" name="fullName" required autoComplete="name" />
         <AuthField label="Phone" name="phone" type="tel" required autoComplete="tel" />
-        <AuthField label="Email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" />
+        <AuthField
+          label="Email"
+          name="email"
+          type="email"
+          required
+          autoComplete="email"
+          placeholder="you@example.com"
+        />
         <AuthField
           label="Password"
           name="password"

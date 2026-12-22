@@ -98,28 +98,45 @@ describe('invoice browsing', () => {
     const west = 'Pacific/Pago_Pago';
     const east = 'Pacific/Kiritimati';
     const localDay = (timeZone: string) => new Date().toLocaleDateString('sv-SE', { timeZone });
-    await ctx.db.platform.query('UPDATE institute SET timezone = $1 WHERE id = $2', [west, t.instituteId]);
+    await ctx.db.platform.query('UPDATE institute SET timezone = $1 WHERE id = $2', [
+      west,
+      t.instituteId,
+    ]);
     const tomorrow = addDays(localDay(west), 1);
     const pending = await claim(student.token, invoice!.id, { paidOn: tomorrow });
     expect(pending.json().error.code).toBe('FUTURE_DATE');
-    const record = () => call('POST', `/invoices/${invoice!.id}/payments`, t.token, {
-      amount: 100000, method: 'cash', receivedOn: tomorrow,
-    });
+    const record = () =>
+      call('POST', `/invoices/${invoice!.id}/payments`, t.token, {
+        amount: 100000,
+        method: 'cash',
+        receivedOn: tomorrow,
+      });
     expect((await record()).json().error.code).toBe('FUTURE_DATE');
-    await ctx.db.platform.query('UPDATE institute SET timezone = $1 WHERE id = $2', [east, t.instituteId]);
+    await ctx.db.platform.query('UPDATE institute SET timezone = $1 WHERE id = $2', [
+      east,
+      t.instituteId,
+    ]);
     expect((await record()).statusCode).toBe(201);
   });
 
   it('searches across pages, breaks ties by id and counts days in the tuition timezone', async () => {
     const { batchId, student, enrollmentId } = await setup({ admissionFee: 5000 });
-    await ctx.db.platform.query('UPDATE batch SET name = $1 WHERE id = $2', ['Algebra 100%', batchId]);
-    await ctx.db.platform.query('UPDATE app_user SET full_name = $1 WHERE id = $2', ['Rina Sample', student.id]);
+    await ctx.db.platform.query('UPDATE batch SET name = $1 WHERE id = $2', [
+      'Algebra 100%',
+      batchId,
+    ]);
+    await ctx.db.platform.query('UPDATE app_user SET full_name = $1 WHERE id = $2', [
+      'Rina Sample',
+      student.id,
+    ]);
     await ctx.db.platform.query(
       'UPDATE invoice SET due_date = $1::date - 1 WHERE enrollment_id = $2',
       [todayIst(), enrollmentId],
     );
     const first = (await call('GET', '/invoices?q=rINA%20sample&pageSize=1', teacher.token)).json();
-    const second = (await call('GET', '/invoices?q=100%25&pageSize=1&page=2', teacher.token)).json();
+    const second = (
+      await call('GET', '/invoices?q=100%25&pageSize=1&page=2', teacher.token)
+    ).json();
     expect(first.total).toBe(2);
     expect(second.total).toBe(2);
     expect(first.invoices[0].id).not.toBe(second.invoices[0].id);

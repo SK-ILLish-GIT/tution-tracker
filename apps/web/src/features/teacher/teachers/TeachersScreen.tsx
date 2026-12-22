@@ -30,7 +30,8 @@ interface Invite {
   expiresAt: string;
 }
 
-const daysLeft = (iso: string) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000));
+const daysLeft = (iso: string) =>
+  Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000));
 
 // The admin's list of people who teach, and the one-use link that brings a new teacher in.
 export function TeachersScreen() {
@@ -164,7 +165,9 @@ export function TeachersScreen() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{t.fullName}</span>
-                        {t.role === 'admin' && <Badge variant="secondary">Admin{me ? ' · you' : ''}</Badge>}
+                        {t.role === 'admin' && (
+                          <Badge variant="secondary">Admin{me ? ' · you' : ''}</Badge>
+                        )}
                       </div>
                       <div className="truncate text-sm text-muted-foreground">
                         {t.email}

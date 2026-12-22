@@ -38,8 +38,17 @@ export function Stat({
 }) {
   return (
     <Card className={cn('p-3 md:p-4', tone === 'bad' && 'border-destructive/40 bg-destructive/10')}>
-      <div className={cn('text-xs text-muted-foreground', tone === 'bad' && 'text-destructive')}>{label}</div>
-      <div className={cn('mt-1 text-lg font-semibold md:text-xl', tone === 'bad' && 'text-destructive')}>{value}</div>
+      <div className={cn('text-xs text-muted-foreground', tone === 'bad' && 'text-destructive')}>
+        {label}
+      </div>
+      <div
+        className={cn(
+          'mt-1 text-lg font-semibold md:text-xl',
+          tone === 'bad' && 'text-destructive',
+        )}
+      >
+        {value}
+      </div>
       {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
     </Card>
   );
@@ -68,7 +77,14 @@ export interface TuitionRow {
   needsPrice: boolean;
   planName: string | null;
   overLimit: boolean;
-  slab: { name: string; label: string; plan: string; maxTeachers: number | null; minStudents: number; maxStudents: number | null } | null;
+  slab: {
+    name: string;
+    label: string;
+    plan: string;
+    maxTeachers: number | null;
+    minStudents: number;
+    maxStudents: number | null;
+  } | null;
 }
 
 /** The one thing to say about a tuition, most urgent first. */
@@ -76,7 +92,10 @@ export function statusOf(r: TuitionRow): { tone: Tone; label: string } {
   if (r.approvalStatus === 'pending') return { tone: 'warn', label: 'Pending' };
   if (r.approvalStatus === 'rejected') return { tone: 'muted', label: 'Rejected' };
   if (r.status === 'suspended') {
-    return { tone: 'bad', label: r.suspendedReason === 'overdue' ? 'Read-only, unpaid' : 'Suspended' };
+    return {
+      tone: 'bad',
+      label: r.suspendedReason === 'overdue' ? 'Read-only, unpaid' : 'Suspended',
+    };
   }
   if (r.overdueDays) return { tone: 'bad', label: `Overdue ${r.overdueDays}d` };
   if (r.overLimit) return { tone: 'warn', label: 'Over its plan' };
@@ -88,7 +107,9 @@ export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n ===
 
 /** "Solo Pro · up to 50 students", or "Custom" for a tuition that fits no plan. */
 export const slabText = (s: TuitionRow['slab']) =>
-  s ? `${s.plan} · ${s.maxStudents === null ? 'any number of students' : `up to ${s.maxStudents} students`}` : 'Custom';
+  s
+    ? `${s.plan} · ${s.maxStudents === null ? 'any number of students' : `up to ${s.maxStudents} students`}`
+    : 'Custom';
 
 export function when(iso: string): string {
   return new Date(iso).toLocaleString('en-IN', {
@@ -125,7 +146,9 @@ export function describeActivity(a: ActivityRow): string {
     case 'platform.fees_handler':
       return `Fees now handled by ${x.handledBy === 'teacher' ? 'teachers' : 'the admin'}`;
     case 'platform.plan':
-      return x.planName ? `Plan set to ${String(x.planName)}${x.chosenBy ? ' by the tuition' : ''}` : 'Plan choice cleared';
+      return x.planName
+        ? `Plan set to ${String(x.planName)}${x.chosenBy ? ' by the tuition' : ''}`
+        : 'Plan choice cleared';
     case 'platform.price':
       return typeof x.customPriceOverride === 'number'
         ? `Custom price set to ${formatMoney(x.customPriceOverride)} a month`

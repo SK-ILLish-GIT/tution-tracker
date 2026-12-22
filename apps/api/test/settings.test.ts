@@ -45,7 +45,11 @@ describe('workspace settings', () => {
     const res = await call('PATCH', a.adminToken, { invoiceDueDay: 10, seriousAttendancePct: 40 });
     expect(res.statusCode).toBe(200);
     const again = (await call('GET', a.adminToken)).json().settings;
-    expect(again).toMatchObject({ invoiceDueDay: 10, seriousAttendancePct: 40, lowAttendancePct: 75 });
+    expect(again).toMatchObject({
+      invoiceDueDay: 10,
+      seriousAttendancePct: 40,
+      lowAttendancePct: 75,
+    });
   });
 
   it('does not touch another workspace', async () => {

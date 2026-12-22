@@ -20,7 +20,9 @@ export default function ActivityPage() {
   const [data, setData] = useState<{ activity: Row[]; total: number } | null>(null);
 
   useEffect(() => {
-    request<{ activity: Row[]; total: number }>(`/platform/activity?page=${page}&pageSize=${PAGE_SIZE}`)
+    request<{ activity: Row[]; total: number }>(
+      `/platform/activity?page=${page}&pageSize=${PAGE_SIZE}`,
+    )
       .then(setData)
       .catch((err) => toast.error(describeError(err)));
   }, [request, page]);
@@ -38,7 +40,10 @@ export default function ActivityPage() {
         <Card className="divide-y">
           {data.activity.map((a) => (
             <div key={a.id} className="p-4 text-sm">
-              <Link href={`/platform/tuitions/${a.instituteId}`} className="font-medium hover:underline">
+              <Link
+                href={`/platform/tuitions/${a.instituteId}`}
+                className="font-medium hover:underline"
+              >
                 {a.instituteName}
               </Link>
               <div>{describeActivity(a)}</div>
@@ -52,13 +57,23 @@ export default function ActivityPage() {
       )}
       {pages > 1 && (
         <div className="flex items-center justify-between">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
             Previous
           </Button>
           <span className="text-sm text-muted-foreground">
             Page {page} of {pages}
           </span>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
             Next
           </Button>
         </div>
