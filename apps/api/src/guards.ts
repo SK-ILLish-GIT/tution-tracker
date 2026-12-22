@@ -94,7 +94,10 @@ export async function adminOnly(request: FastifyRequest): Promise<void> {
 export async function feeWriterOnly(request: FastifyRequest): Promise<void> {
   const role = request.user.role;
   if ((role !== 'teacher' && role !== 'admin') || role !== request.tenant?.feesHandledBy) {
-    throw forbidden('FEES_NOT_YOURS', 'Fees are handled by the ' + (request.tenant?.feesHandledBy ?? 'admin'));
+    throw forbidden(
+      'FEES_NOT_YOURS',
+      'Fees are handled by the ' + (request.tenant?.feesHandledBy ?? 'admin'),
+    );
   }
 }
 
@@ -124,7 +127,9 @@ export async function personGuard(request: FastifyRequest): Promise<void> {
   const { role, sub } = request.user;
   const db = request.server.db.platform;
   if (role === 'person') {
-    const { rows } = await db.query("SELECT 1 FROM person WHERE id = $1 AND status = 'active'", [sub]);
+    const { rows } = await db.query("SELECT 1 FROM person WHERE id = $1 AND status = 'active'", [
+      sub,
+    ]);
     if (!rows[0]) throw unauthorized();
     request.personId = sub;
     return;

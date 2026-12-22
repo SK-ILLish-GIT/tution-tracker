@@ -1,13 +1,14 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createDb } from './db/pool.js';
+import { createDb, verifyRuntimeRoles } from './db/pool.js';
 import { startSessionJob } from './jobs.js';
 
 const config = loadConfig();
 const db = createDb(
   { app: config.DATABASE_URL, platform: config.PLATFORM_DATABASE_URL },
-  { appMax: config.DB_POOL_MAX },
+  { appMax: config.DB_POOL_MAX, ca: config.DATABASE_CA_CERT },
 );
+if (config.NODE_ENV === 'production') await verifyRuntimeRoles(db);
 const app = await buildApp(config, db);
 
 const stopJobs = startSessionJob(db, app.log);

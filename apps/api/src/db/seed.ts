@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { hashPassword, passwordSchema } from '../security.js';
+import { connectionConfig } from './connection.js';
 
 // Creates (or updates the password of) the platform super-admin.
 // Credentials come from the environment so none are committed to the repo.
@@ -11,7 +12,7 @@ if (!email || !password || !url) {
 }
 passwordSchema.parse(password);
 
-const client = new pg.Client({ connectionString: url });
+const client = new pg.Client(connectionConfig(url));
 await client.connect();
 try {
   await client.query(

@@ -20,7 +20,8 @@ function ResetForm() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const password = String(f.get('password') ?? '');
-    if (password !== String(f.get('confirm') ?? '')) return setError('The two passwords do not match.');
+    if (password !== String(f.get('confirm') ?? ''))
+      return setError('The two passwords do not match.');
     setBusy(true);
     setError(null);
     try {

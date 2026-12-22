@@ -387,10 +387,16 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     // Forms enter a tuition-local wall time. Keep accepting explicit instants from API clients.
     const durationMin = z.number().int().min(15).max(600);
-    const body = z.union([
-      z.object({ date: isoDate, startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), durationMin }),
-      z.object({ startsAt: z.string().datetime({ offset: true }), durationMin }),
-    ]).parse(request.body);
+    const body = z
+      .union([
+        z.object({
+          date: isoDate,
+          startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+          durationMin,
+        }),
+        z.object({ startsAt: z.string().datetime({ offset: true }), durationMin }),
+      ])
+      .parse(request.body);
     const tenantId = request.tenant!.id;
     try {
       const session = await withTenant(app.db.app, tenantId, async (c) => {
@@ -408,10 +414,16 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
              ) t
             WHERE i.id = $1 AND ($5::timestamp IS NULL OR (t.start_at AT TIME ZONE i.timezone) = $5::timestamp)
            RETURNING id`,
-          [tenantId, id, 'startsAt' in body ? body.startsAt : null, body.durationMin,
-            'date' in body ? `${body.date}T${body.startTime}` : null],
+          [
+            tenantId,
+            id,
+            'startsAt' in body ? body.startsAt : null,
+            body.durationMin,
+            'date' in body ? `${body.date}T${body.startTime}` : null,
+          ],
         );
-        if (!rows[0]) throw badRequest('INVALID_TIME', 'That time does not exist in the tuition timezone');
+        if (!rows[0])
+          throw badRequest('INVALID_TIME', 'That time does not exist in the tuition timezone');
         await audit(c, {
           instituteId: tenantId,
           actorId: request.user.sub,

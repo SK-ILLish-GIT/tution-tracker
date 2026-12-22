@@ -63,4 +63,4 @@ pnpm --filter @attendance/api load:seed -- --reset   # build the 10k-student dat
 pnpm --filter @attendance/api load:run               # run every scenario
 DB_POOL_MAX=20 LOAD_SECONDS=10 pnpm --filter @attendance/api load:run
 ```
-Defaults assume the local roles from `docker/initdb/01-roles.sql`; set `LOAD_ADMIN_DATABASE_URL`, `LOAD_DATABASE_URL`, `LOAD_PLATFORM_DATABASE_URL` to point elsewhere. The seed `--reset` drops everything in its target database, so never point it at real data.
+Defaults assume the local roles from `docker/initdb/01-roles.sql`. Override the local port or credentials with `LOAD_ADMIN_DATABASE_URL`, `LOAD_DATABASE_URL`, `LOAD_PLATFORM_DATABASE_URL` (loopback host, database `attendance_load`, no query parameters). The seed `--reset` drops the test schema. Never use real data.

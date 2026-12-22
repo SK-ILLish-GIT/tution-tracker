@@ -66,7 +66,9 @@ export function TuitionSwitcher() {
       <DropdownMenu onOpenChange={(o) => o && void load()}>
         <DropdownMenuTrigger asChild>
           <button type="button" className="min-w-0 text-left" aria-label="Switch tuition">
-            <div className="font-display text-xl font-semibold leading-tight md:hidden">{APP_NAME}</div>
+            <div className="font-display text-xl font-semibold leading-tight md:hidden">
+              {APP_NAME}
+            </div>
             <div className="flex items-center gap-1 text-xs text-muted-foreground md:font-display md:text-xl md:font-semibold md:text-foreground">
               <span className="truncate">{onAll ? 'All my tuitions' : institute?.name}</span>
               <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />

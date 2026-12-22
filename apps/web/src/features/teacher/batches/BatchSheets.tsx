@@ -66,14 +66,25 @@ export function BatchSheets({
       .catch(() => undefined);
     // The admin says who teaches the new batch (themself, if they teach).
     if (isAdmin) {
-      request<{ teachers: { id: string; fullName: string; role: string; alsoTeaches: boolean; status: string }[] }>(
-        '/teachers',
-      )
+      request<{
+        teachers: {
+          id: string;
+          fullName: string;
+          role: string;
+          alsoTeaches: boolean;
+          status: string;
+        }[];
+      }>('/teachers')
         .then((r) => {
           const list = r.teachers.filter(
             (t) => t.status === 'active' && (t.role === 'teacher' || t.alsoTeaches),
           );
-          setTeachers(list.map((t) => ({ value: t.id, label: t.id === user?.id ? `${t.fullName} (you)` : t.fullName })));
+          setTeachers(
+            list.map((t) => ({
+              value: t.id,
+              label: t.id === user?.id ? `${t.fullName} (you)` : t.fullName,
+            })),
+          );
           setTeacherId((cur) => cur ?? list.find((t) => t.id === user?.id)?.id ?? null);
         })
         .catch(() => undefined);

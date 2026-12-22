@@ -81,7 +81,8 @@ export function ProfileMenu() {
         )}
         {other && (
           <DropdownMenuItem onSelect={() => void changeView()}>
-            <Repeat className="mr-2 h-4 w-4" /> Switch to {other === 'admin' ? 'Admin' : 'Teacher'} view
+            <Repeat className="mr-2 h-4 w-4" /> Switch to {other === 'admin' ? 'Admin' : 'Teacher'}{' '}
+            view
           </DropdownMenuItem>
         )}
         <DropdownMenuItem

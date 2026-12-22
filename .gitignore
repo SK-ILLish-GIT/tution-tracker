@@ -6,7 +6,13 @@ dist/
 playwright-report/
 test-results/
 .env
-.env.local
+.env.*
+*.env
+!.env.example
+!*.env.example
+*.pem
+*.key
+.cursor/mcp.json
 *.log
 .DS_Store
 coverage/

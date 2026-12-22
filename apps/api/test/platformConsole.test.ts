@@ -32,7 +32,11 @@ const call = (method: 'GET' | 'POST' | 'PATCH', url: string, token: string, payl
 describe('platform console', () => {
   it('keeps every page behind the platform sign-in', async () => {
     const t = await approvedTeacher(ctx, admin);
-    for (const url of ['/platform/dashboard', '/platform/activity', `/platform/institutes/${t.instituteId}`]) {
+    for (const url of [
+      '/platform/dashboard',
+      '/platform/activity',
+      `/platform/institutes/${t.instituteId}`,
+    ]) {
       expect((await ctx.app.inject({ method: 'GET', url: `/api/v1${url}` })).statusCode).toBe(401);
       // A tuition's own admin is not a platform admin.
       expect((await call('GET', url, t.adminToken)).statusCode).toBe(403);
@@ -62,7 +66,10 @@ describe('platform console', () => {
     expect(invoices).toEqual([]);
     // Approving it is the first thing in its log.
     expect(activity[0].action).toBe('platform.approve');
-    expect((await call('GET', '/platform/institutes/00000000-0000-4000-8000-000000000000', admin)).statusCode).toBe(404);
+    expect(
+      (await call('GET', '/platform/institutes/00000000-0000-4000-8000-000000000000', admin))
+        .statusCode,
+    ).toBe(404);
   });
 
   it('flags an overdue bill and clears it once paid, and logs what was done', async () => {
@@ -90,29 +97,47 @@ describe('platform console', () => {
     expect(dash.attention.some((a: { id: string }) => a.id === t.instituteId)).toBe(false);
 
     const log = (await call('GET', '/platform/activity', admin)).json();
-    const mine = log.activity.filter((a: { instituteId: string }) => a.instituteId === t.instituteId);
+    const mine = log.activity.filter(
+      (a: { instituteId: string }) => a.instituteId === t.instituteId,
+    );
     expect(mine.map((a: { action: string }) => a.action)).toContain('platform.payment');
     expect(mine[0].by).toBe('Root');
   });
 
   it('logs a custom price and a suspension', async () => {
     const t = await approvedTeacher(ctx, admin);
-    expect((await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, { customPriceOverride: 123400 })).statusCode).toBe(200);
-    expect((await call('POST', `/platform/institutes/${t.instituteId}/suspend`, admin, {})).statusCode).toBe(200);
+    expect(
+      (
+        await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, {
+          customPriceOverride: 123400,
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (await call('POST', `/platform/institutes/${t.instituteId}/suspend`, admin, {})).statusCode,
+    ).toBe(200);
     const detail = (await call('GET', `/platform/institutes/${t.instituteId}`, admin)).json();
-    expect(detail.institute).toMatchObject({ customPrice: 123400, monthlyPrice: 123400, status: 'suspended' });
+    expect(detail.institute).toMatchObject({
+      customPrice: 123400,
+      monthlyPrice: 123400,
+      status: 'suspended',
+    });
     expect(detail.activity.map((a: { action: string }) => a.action)).toEqual(
       expect.arrayContaining(['platform.price', 'platform.suspend']),
     );
     const dash = (await call('GET', '/platform/dashboard', admin)).json();
-    expect(dash.attention.find((a: { id: string }) => a.id === t.instituteId)).toMatchObject({ kind: 'suspended' });
+    expect(dash.attention.find((a: { id: string }) => a.id === t.instituteId)).toMatchObject({
+      kind: 'suspended',
+    });
   });
 });
 
 describe('platform analytics', () => {
   it('stays behind the platform sign-in and checks the range', async () => {
     const t = await approvedTeacher(ctx, admin);
-    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/platform/analytics' })).statusCode).toBe(401);
+    expect(
+      (await ctx.app.inject({ method: 'GET', url: '/api/v1/platform/analytics' })).statusCode,
+    ).toBe(401);
     expect((await call('GET', '/platform/analytics', t.adminToken)).statusCode).toBe(403);
     for (const query of [
       'range=7d',
@@ -124,17 +149,24 @@ describe('platform analytics', () => {
       'from=2019-01-01&to=2024-01-01',
       'instituteId=invalid',
     ]) {
-      expect((await call('GET', `/platform/analytics?${query}`, admin)).statusCode, query).toBe(400);
+      expect((await call('GET', `/platform/analytics?${query}`, admin)).statusCode, query).toBe(
+        400,
+      );
     }
     const pending = await registerTeacher(ctx);
-    expect((await call('GET', `/platform/analytics?instituteId=${pending.instituteId}`, admin)).statusCode).toBe(404);
+    expect(
+      (await call('GET', `/platform/analytics?instituteId=${pending.instituteId}`, admin))
+        .statusCode,
+    ).toBe(404);
   });
 
   it('defaults to all tuitions through today and supports a single calendar day', async () => {
     const res = (await call('GET', '/platform/analytics', admin)).json();
     expect(res).toMatchObject({ to: todayIst(), instituteId: null });
     expect(res.months).toHaveLength(12);
-    const day = (await call('GET', '/platform/analytics?from=2024-03-01&to=2024-03-01', admin)).json();
+    const day = (
+      await call('GET', '/platform/analytics?from=2024-03-01&to=2024-03-01', admin)
+    ).json();
     expect(day.months).toHaveLength(1);
     expect(day.previous).toEqual({ from: '2024-02-29', to: '2024-02-29' });
   });
@@ -153,7 +185,12 @@ describe('platform analytics', () => {
       [t.instituteId],
     );
     expect(
-      (await call('POST', `/platform/invoices/${inv.rows[0]!.id}/payments`, admin, { amount: 20000, method: 'upi' })).statusCode,
+      (
+        await call('POST', `/platform/invoices/${inv.rows[0]!.id}/payments`, admin, {
+          amount: 20000,
+          method: 'upi',
+        })
+      ).statusCode,
     ).toBe(201);
 
     const after = (await call('GET', url, admin)).json();
@@ -168,7 +205,9 @@ describe('platform analytics', () => {
     const first = await approvedTeacher(ctx, admin);
     const other = await approvedTeacher(ctx, admin);
     for (const { instituteId } of [first, other]) {
-      await ctx.db.platform.query("UPDATE institute SET created_at = '2024-01-01' WHERE id = $1", [instituteId]);
+      await ctx.db.platform.query("UPDATE institute SET created_at = '2024-01-01' WHERE id = $1", [
+        instituteId,
+      ]);
       await ctx.db.platform.query(
         `WITH bill AS (
            INSERT INTO platform_invoice (institute_id, period, active_student_count, amount, due_date)
@@ -220,7 +259,11 @@ describe('platform analytics', () => {
     );
     const path = `/platform/analytics?instituteId=${t.instituteId}&from=2024-03-01&to=2024-03-01`;
     const result = (await call('GET', path, admin)).json();
-    expect(result.usage.totals).toEqual({ classesHeld: 2, attendanceMarks: 2, paymentsRecorded: 0 });
+    expect(result.usage.totals).toEqual({
+      classesHeld: 2,
+      attendanceMarks: 2,
+      paymentsRecorded: 0,
+    });
     expect(result.usage.perTuition).toMatchObject([{ id: t.instituteId, marks: 2 }]);
     expect(result.inactive).toEqual([]);
     expect(result.biggest).toMatchObject([{ id: t.instituteId, students: 1 }]);
@@ -233,7 +276,11 @@ describe('platform analytics', () => {
     expect(res.bySize[0].label).toBe('No students');
     expect(res.bySize.length).toBeGreaterThan(1);
     expect(res.usage.totals).toEqual(
-      expect.objectContaining({ classesHeld: expect.any(Number), attendanceMarks: expect.any(Number), paymentsRecorded: expect.any(Number) }),
+      expect.objectContaining({
+        classesHeld: expect.any(Number),
+        attendanceMarks: expect.any(Number),
+        paymentsRecorded: expect.any(Number),
+      }),
     );
     expect(res.biggest.length).toBeLessThanOrEqual(5);
     expect(Array.isArray(res.inactive)).toBe(true);
@@ -247,7 +294,11 @@ describe('public plans', () => {
     const { plans } = res.json();
     expect(plans.length).toBeGreaterThan(0);
     expect(plans[0]).toEqual(
-      expect.objectContaining({ plan: expect.any(String), maxStudents: expect.anything(), monthlyPrice: expect.anything() }),
+      expect.objectContaining({
+        plan: expect.any(String),
+        maxStudents: expect.anything(),
+        monthlyPrice: expect.anything(),
+      }),
     );
     expect(JSON.stringify(plans)).not.toMatch(/institute|email/i);
   });

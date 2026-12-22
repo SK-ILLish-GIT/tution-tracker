@@ -104,7 +104,10 @@ describe('approval gate', () => {
   it('rejects duplicate student emails within a workspace', async () => {
     const t = await registerTeacher(ctx);
     await platformAction(ctx, admin.token, t.instituteId, 'approve');
-    await ctx.db.platform.query('UPDATE institute SET join_requires_approval = false WHERE id = $1', [t.instituteId]);
+    await ctx.db.platform.query(
+      'UPDATE institute SET join_requires_approval = false WHERE id = $1',
+      [t.instituteId],
+    );
     const first = await studentSignup(ctx, t.slug, 'dup@example.com');
     const second = await studentSignup(ctx, t.slug, 'DUP@example.com');
     expect(first.res.statusCode).toBe(201);
@@ -114,7 +117,13 @@ describe('approval gate', () => {
     const other = await ctx.app.inject({
       method: 'POST',
       url: '/api/v1/auth/student-signup',
-      payload: { slug: t.slug, fullName: 'Someone', email: 'dup@example.com', password: 'a-different-long-password-77', phone: '9000000000' },
+      payload: {
+        slug: t.slug,
+        fullName: 'Someone',
+        email: 'dup@example.com',
+        password: 'a-different-long-password-77',
+        phone: '9000000000',
+      },
     });
     expect(other.statusCode).toBe(409);
     expect(other.json().error.code).toBe('EMAIL_TAKEN');

@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { requireLocalDatabase } from '../scripts/local-database.js';
 import { generatePlatformInvoices } from '../src/billing.js';
 import { isBreachedPassword } from '../src/breached.js';
 import { loadConfig } from '../src/config.js';
-import { withTenant } from '../src/db/pool.js';
+import { connectionConfig } from '../src/db/connection.js';
+import { verifyRuntimeRoles, withTenant } from '../src/db/pool.js';
+import { createMailer } from '../src/mail.js';
 import { AttemptThrottle } from '../src/throttle.js';
 import {
   addDays,
@@ -80,15 +83,105 @@ describe('configuration', () => {
     expect(c.REFRESH_RATE_LIMIT_MAX).toBe(600);
   });
 
+  it('verifies hosted database TLS, preserves the CA and rejects conflicting SSL settings', () => {
+    const remote = 'postgresql://db.example.org/postgres';
+    expect(connectionConfig(remote, 'line1\\nline2').ssl).toEqual({
+      ca: 'line1\nline2',
+      rejectUnauthorized: true,
+    });
+    expect(connectionConfig(remote, '').ssl).toEqual({ rejectUnauthorized: true });
+    expect(() => connectionConfig(`${remote}?sslmode=disable`, 'ca')).toThrow(/ssl options/);
+    expect(connectionConfig('postgresql://localhost/attendance_test', '').ssl).toBeUndefined();
+  });
+
+  it('refuses non-test destinations before destructive test setup', () => {
+    for (const admin of [
+      'postgresql://db.example.org/attendance_test',
+      'postgresql://localhost/attendance',
+      'postgresql://localhost/attendance_test?host=db.example.org',
+    ]) {
+      expect(() => requireLocalDatabase({ ...testUrls, admin }, 'attendance_test')).toThrow(
+        /local attendance_test/,
+      );
+    }
+  });
+
   it.each([
     ['a placeholder secret', { JWT_SECRET: 'change-me-change-me-change-me-change-me' }],
     ['a dev secret', { JWT_SECRET: 'dev-only-secret-dev-only-secret-dev-only-secret' }],
     ['a plain-http web address', { WEB_ORIGIN: 'http://app.example.org' }],
+    ['an unresolved web domain', { WEB_ORIGIN: 'https://' }],
+    ['a missing database URL', { DATABASE_URL: '' }],
+    ['a missing platform URL', { PLATFORM_DATABASE_URL: '' }],
     ['no way to send email', { MAIL_TRANSPORT: 'log' }],
+    ['no SMTP URL', { SMTP_URL: '' }],
+    ['no Resend key', { MAIL_TRANSPORT: 'resend', MAIL_FROM: 'mail@example.org' }],
+    ['no Resend sender', { MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 'test-key' }],
     ['a short secret', { JWT_SECRET: 'too-short' }],
     ['an invalid refresh limit', { REFRESH_RATE_LIMIT_MAX: '0' }],
   ])('refuses production with %s', (_name, override) => {
     expect(() => loadConfig({ ...base, ...override })).toThrow(/Invalid environment/);
+  });
+
+  it('uses Resend only for password resets, with links to the configured web app', async () => {
+    const config = loadConfig({
+      ...base,
+      MAIL_TRANSPORT: 'resend',
+      SMTP_URL: undefined,
+      MAIL_FROM: 'Tuitioni <reset@example.org>',
+      RESEND_API_KEY: 'test-key',
+    });
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ id: 'test' }))
+      .mockResolvedValueOnce(Response.json({ id: 'student' }))
+      .mockResolvedValueOnce(new Response('private provider details', { status: 429 }));
+    const mailer = createMailer(config, ctx.app.log);
+    const c = await startApp({ deps: { mailer } });
+    vi.stubGlobal('fetch', send);
+    try {
+      const t = await approvedTeacher(c, adminToken);
+      const student = await newStudent(c, t.slug);
+      await forgot(t.slug, 'unknown@example.org', c);
+      expect(send).not.toHaveBeenCalled();
+
+      expect((await forgot(t.slug, t.email, c)).statusCode).toBe(202);
+      await forgot(t.slug, t.email, c); // Duplicate within one minute.
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(
+        'https://api.resend.com/emails',
+        expect.objectContaining({
+          method: 'POST',
+          headers: { Authorization: 'Bearer test-key', 'Content-Type': 'application/json' },
+        }),
+      );
+      expect(JSON.parse(send.mock.calls[0]![1].body)).toEqual({
+        from: config.MAIL_FROM,
+        to: t.email,
+        subject: `Reset your ${t.slug} Classes password`,
+        text: expect.stringContaining(
+          `${config.WEB_ORIGIN}/reset-password?token=${t.instituteId}.`,
+        ),
+      });
+      await c.app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/forgot-password',
+        payload: { email: student.email },
+      });
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(send.mock.calls[1]![1].body)).toEqual({
+        from: config.MAIL_FROM,
+        to: student.email,
+        subject: 'Reset your Tuitioni password',
+        text: expect.stringContaining(`${config.WEB_ORIGIN}/reset-password?token=p.`),
+      });
+      await expect(mailer.sendPasswordReset(t.email, 'test')).rejects.toThrow(
+        /^Resend rejected email \(HTTP 429\)$/,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      await c.close();
+    }
   });
 
   it('reads the proxy setting as a switch or a hop count, and the breach check as opt-in outside production', () => {
@@ -114,6 +207,27 @@ describe('client addresses and rate limits', () => {
       payload: { slug: 'nobody', email, password: 'whatever-it-is-123' },
     });
 
+  it('separates Railway clients only when the private edge setting is enabled', async () => {
+    for (const trust of ['false', 'true']) {
+      const c = await limited({ TRUST_RAILWAY_EDGE: trust, REFRESH_RATE_LIMIT_MAX: '1' });
+      try {
+        const refresh = async (ip: string) =>
+          (
+            await c.app.inject({
+              method: 'POST',
+              url: '/api/v1/auth/refresh',
+              headers: { 'x-real-ip': ip },
+            })
+          ).statusCode;
+        expect(await refresh('192.0.2.10')).toBe(401);
+        expect(await refresh('192.0.2.10')).toBe(429);
+        expect(await refresh('192.0.2.11')).toBe(trust === 'true' ? 401 : 429);
+      } finally {
+        await c.close();
+      }
+    }
+  });
+
   it('restores 100 student sessions on one IP without relaxing the login limit', async () => {
     const c = await limited({ AUTH_RATE_LIMIT_MAX: '10' });
     try {
@@ -125,9 +239,11 @@ describe('client addresses and rate limits', () => {
           refresh: res.cookies.find((cookie) => cookie.name === 'refresh')!.value,
         });
       }
-      const results = await Promise.all(students.map(({ refresh }) =>
-        c.app.inject({ method: 'POST', url: '/api/v1/auth/refresh', cookies: { refresh } }),
-      ));
+      const results = await Promise.all(
+        students.map(({ refresh }) =>
+          c.app.inject({ method: 'POST', url: '/api/v1/auth/refresh', cookies: { refresh } }),
+        ),
+      );
       expect(results.map((r) => r.json().user?.id)).toEqual(students.map((s) => s.id));
       for (let i = 0; i < 10; i++) {
         expect((await tryLogin(c, '10.0.0.1', `test${i}@example.com`)).statusCode).toBe(401);
@@ -246,7 +362,7 @@ describe('check-in code guessing', () => {
     const sessionId = (await call('GET', `/batches/${batchId}/sessions`, teacher.token)).json()
       .sessions[0].id as string;
     await ctx.db.platform.query(
-      "UPDATE session SET starts_at = now() - interval '10 minutes', ends_at = now() + interval '50 minutes' WHERE id = $1",
+      "UPDATE session SET starts_at = now(), ends_at = now() + interval '1 hour' WHERE id = $1",
       [sessionId],
     );
     const code = (await call('POST', `/sessions/${sessionId}/checkin/open`, teacher.token)).json()
@@ -660,6 +776,12 @@ describe('concurrent money actions', () => {
 });
 
 describe('health', () => {
+  it('verifies both database roles and rejects a privileged tenant connection before jobs run', async () => {
+    await verifyRuntimeRoles(ctx.db);
+    await expect(verifyRuntimeRoles({ ...ctx.db, app: ctx.db.platform })).rejects.toThrow(/RLS/);
+    await expect(verifyRuntimeRoles({ ...ctx.db, platform: ctx.db.app })).rejects.toThrow(/RLS/);
+  });
+
   it('reports ready when the database answers', async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/health/ready' });
     expect(res.statusCode).toBe(200);

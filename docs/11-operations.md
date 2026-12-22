@@ -19,7 +19,43 @@ Three database users, so a bug in the app cannot reach more than it should:
 | `attendance_app` | every teacher and student request | **cannot** bypass row-level security; no update on `institute`; payments and audit append-only |
 | `attendance_platform` | super-admin screens and the hourly jobs | bypasses row-level security, so it is used only from guarded code |
 
-Create the two roles with the statements in `docker/initdb/01-roles.sql` (use strong passwords, not the dev ones), create the database, then run the migrations as the owner (below).
+For local development only, `docker/initdb/01-roles.sql` creates the roles and a test database. For Railway and Supabase, follow the setup below instead.
+
+## Railway and Supabase
+
+Keep **two environments**: local PostgreSQL for development/tests, and a separate hosted database for the release. Do not copy hosted credentials into `.env.local`, `.cursor/mcp.json`, the web service or CI. The web app calls Fastify through `/api`; it does not need Supabase browser keys for those requests.
+
+### One-time database preparation (database owner)
+
+1. Use a dedicated Supabase project. These migrations create tables in `public`, including private account records, and the initial migration grants the platform role access to all tables in that schema. **Disable the Supabase Data API for this project before creating tables** and ensure `public` is not exposed to browser roles. Don't use an existing shared schema or disable another app's API.
+2. Provision `attendance_app` (LOGIN, NOSUPERUSER, NOBYPASSRLS) and `attendance_platform` (LOGIN, NOSUPERUSER, BYPASSRLS) with unique generated passwords **before** migrations. If the provider disallows the required role privileges, stop. Do not substitute the database owner, a public API key or a service key.
+3. Use **Connect → Direct connection** (port 5432). Replace the username and password for each role, URL-encode special characters in passwords and omit URL `ssl*` parameters. The API, migration and seed clients enable verified TLS for remote hosts. Set `DATABASE_CA_CERT` to the **public CA certificate** from Supabase database settings (multiline PEM or `\n`-separated), including for the one-off commands. Never paste a private key. Enable outbound IPv6 for the API and release runner if the endpoint requires it. Don't use transaction pooling: the API expects session timezone settings.
+4. Back up first. In a separate, authorised release step, use the compiled `node apps/api/dist/db/migrate.js` with only the owner `ADMIN_DATABASE_URL`. For the first super-admin only, use `node apps/api/dist/db/seed.js` with `PLATFORM_DATABASE_URL`, `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`. Re-running the seed changes that password. Neither command belongs in a service start command. Never run demo, test or load seeds on hosted data.
+
+For a **fresh, dedicated** project, the database owner can provision the two roles using `psql` (the `\password` prompts keep passwords out of SQL history). If roles exist already, verify them rather than recreating them.
+
+```sql
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE ROLE attendance_app LOGIN NOSUPERUSER NOBYPASSRLS;
+CREATE ROLE attendance_platform LOGIN NOSUPERUSER BYPASSRLS;
+\password attendance_app
+\password attendance_platform
+COMMIT;
+```
+
+Use the same reviewed checkout for the release commands: `pnpm install --frozen-lockfile` and `pnpm --filter @attendance/api build` produce the compiled scripts. Supply credentials only through the release runner's secret store, then remove the one-time variables. The API's ordinary `DATABASE_URL` and `PLATFORM_DATABASE_URL` must not use the owner role.
+
+### Two services from the same GitHub repo
+
+Keep both services in the same Railway project and region, close to PostgreSQL. Select **Railpack**, leave Root Directory at the repository root, and review the source branch before enabling deployments. The templates below use [Railpack build and start variables](https://railpack.com/config/environment-variables/); clear conflicting dashboard command overrides. Use **Variables → Raw Editor** per service, never shared variables. Merge with existing settings; don't overwrite saved secrets with blank template values. Keep automatic deployments paused until the database and both services are configured and CI passes.
+
+1. `tuitioni-web`: [web variables](../ops/railway/web.env.example). Generate a public HTTPS domain, use Railway's assigned `PORT` and set the health check to `/login`. The private `API_ORIGIN` must be present **at build time**; rebuild the web service if it changes.
+2. `tuitioni-api`: [API variables](../ops/railway/api.env.example). Fill all blank values in Railway. The `WEB_ORIGIN` reference uses the web service's generated domain; for a custom domain use the actual HTTPS origin without a trailing slash. Set health check `/api/v1/health/ready`, one replica, restart on failure, sleeping off, **no public domain**. The template uses [Railway's X-Real-IP](https://docs.railway.com/networking/public-networking/specs-and-limits) for rate limits. Keep `TRUST_PROXY=false`; only use `TRUST_RAILWAY_EDGE=true` if the API is private and all incoming user traffic passes through the Railway web proxy.
+3. For password resets only, set `MAIL_TRANSPORT=resend`, `RESEND_API_KEY` (sending-only, restricted to the verified domain) and `MAIL_FROM` (an address on that domain) on `tuitioni-api`. Keep the key out of shared variables and `NEXT_PUBLIC_*`. Reset links use `WEB_ORIGIN`. Signups, attendance, fee reminders, receipts and notices do not use Resend. Local development defaults to `MAIL_TRANSPORT=log`. Resend uses HTTPS because [Railway restricts SMTP to Pro and above](https://docs.railway.com/networking/outbound-networking).
+4. Before onboarding, confirm the release's API passes the database role check before hourly jobs start. Verify `/api/v1/health/ready` through the **web** domain too, sign-in and refresh, tenant isolation and reset email delivery. Check backup and rollback plans. The templates do not deploy, migrate or seed anything automatically.
+
+**Release order:** Create the web domain first. Prepare the database and one-time platform account, then release the API followed by the web service from the same reviewed Git revision. If a build or health check fails, stop; restore the previous compatible deployment before reopening traffic. A code rollback does not reverse migrations.
 
 ## Settings (environment variables)
 Set these on the API. Anything marked **required in production** makes the API refuse to start if it is missing or looks like a placeholder, so mistakes show up immediately.
@@ -33,7 +69,7 @@ Set these on the API. Anything marked **required in production** makes the API r
 | `ADMIN_DATABASE_URL` | the owner connection, **only** for `pnpm db:migrate` and backups |
 | `JWT_SECRET` | **required in production.** 32+ random characters, not a placeholder. `openssl rand -hex 32` |
 | `WEB_ORIGIN` | **required in production.** The public `https://` address of the site |
-| `MAIL_TRANSPORT` / `SMTP_URL` / `MAIL_FROM` | **required in production:** `smtp`, plus your mail account, for password-reset emails. In development `log` writes the email to the server log |
+| `MAIL_TRANSPORT` / `MAIL_FROM` | Use `resend` with `RESEND_API_KEY` or `smtp` with `SMTP_URL` and set a valid sender. In development `log` writes the email to the server log |
 | `TRUST_PROXY` | `false` (default) when the API faces the internet directly. Behind one reverse proxy set `1`. **Never `true` unless you control every hop**, or anyone can pick their own IP address and dodge the rate limits |
 | `BREACHED_PASSWORD_CHECK` | `true`/`false`. Defaults to on in production |
 | `DB_POOL_MAX` | connections for teacher and student requests (default 10; more did not help in tests). Postgres must allow it |

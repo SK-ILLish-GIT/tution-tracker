@@ -106,7 +106,14 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         ...r,
         owes: Number(r.owes),
         slab: slab
-          ? { name: slab.name, label: slab.label, plan: planName(slab), maxTeachers: slab.maxTeachers, minStudents: slab.minStudents, maxStudents: slab.maxStudents }
+          ? {
+              name: slab.name,
+              label: slab.label,
+              plan: planName(slab),
+              maxTeachers: slab.maxTeachers,
+              minStudents: slab.minStudents,
+              maxStudents: slab.maxStudents,
+            }
           : null,
         // Chose a plan that is now too small for them.
         overLimit:
@@ -133,7 +140,11 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
   app.get('/platform/dashboard', { preHandler: requireRole('platform') }, async () => {
     const all = await listInstitutes();
     const approved = all.filter((r) => r.approvalStatus === 'approved');
-    const money = await app.db.platform.query<{ collected: string; overdue: string; overdue_count: number }>(
+    const money = await app.db.platform.query<{
+      collected: string;
+      overdue: string;
+      overdue_count: number;
+    }>(
       `SELECT (SELECT coalesce(sum(amount), 0) FROM platform_payment
                 WHERE date_trunc('month', received_on) = date_trunc('month', current_date))::bigint AS collected,
               (SELECT coalesce(sum(p.amount - (SELECT coalesce(sum(x.amount), 0) FROM platform_payment x
@@ -152,7 +163,10 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
         if (r.needsPrice) out.push({ ...base, kind: 'needs_price' });
         if (r.overLimit) out.push({ ...base, kind: 'over_limit' });
         if (r.status === 'suspended') {
-          out.push({ ...base, kind: r.suspendedReason === 'overdue' ? 'read_only_unpaid' : 'suspended' });
+          out.push({
+            ...base,
+            kind: r.suspendedReason === 'overdue' ? 'read_only_unpaid' : 'suspended',
+          });
         }
         return out;
       })
@@ -168,8 +182,12 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
       pending: all
         .filter((r) => r.approvalStatus === 'pending')
         .map((r) => ({
-          id: r.id, name: r.name, slug: r.slug, createdAt: r.createdAt,
-          ownerName: r.ownerName, ownerEmail: r.ownerEmail,
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          createdAt: r.createdAt,
+          ownerName: r.ownerName,
+          ownerEmail: r.ownerEmail,
         })),
       attention,
     };
@@ -180,7 +198,10 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     const { id } = idParams.parse(request.params);
     const row = (await listInstitutes()).find((r) => r.id === id);
     if (!row) throw notFound('Workspace not found');
-    const extra = await app.db.platform.query<{ contactPhone: string | null; ownerPhone: string | null }>(
+    const extra = await app.db.platform.query<{
+      contactPhone: string | null;
+      ownerPhone: string | null;
+    }>(
       `SELECT i.contact_phone AS "contactPhone",
               (SELECT u.phone FROM app_user u WHERE u.institute_id = i.id AND u.role = 'admin'
                 ORDER BY u.created_at LIMIT 1) AS "ownerPhone"
@@ -203,7 +224,11 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     );
     return {
       institute: { ...row, ...extra.rows[0] },
-      invoices: invoices.rows.map((r) => ({ ...r, amount: Number(r.amount), paid: Number(r.paid) })),
+      invoices: invoices.rows.map((r) => ({
+        ...r,
+        amount: Number(r.amount),
+        paid: Number(r.paid),
+      })),
       activity: activity.rows,
     };
   });
@@ -238,7 +263,9 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: requireRole('platform') },
     async (request) => {
       const { id } = idParams.parse(request.params);
-      const { handledBy } = z.object({ handledBy: z.enum(['admin', 'teacher']) }).parse(request.body);
+      const { handledBy } = z
+        .object({ handledBy: z.enum(['admin', 'teacher']) })
+        .parse(request.body);
       const { rows } = await app.db.platform.query(
         'UPDATE institute SET fees_handled_by = $2 WHERE id = $1 RETURNING id, fees_handled_by AS "feesHandledBy"',
         [id, handledBy],
@@ -264,7 +291,10 @@ export async function platformRoutes(app: FastifyInstance): Promise<void> {
           .object({ feesHandledBy: z.enum(['admin', 'teacher']).optional() })
           .parse(request.body ?? {});
         if (action === 'approve' && feesHandledBy) {
-          await app.db.platform.query('UPDATE institute SET fees_handled_by = $2 WHERE id = $1', [id, feesHandledBy]);
+          await app.db.platform.query('UPDATE institute SET fees_handled_by = $2 WHERE id = $1', [
+            id,
+            feesHandledBy,
+          ]);
         }
         const { rows } = await app.db.platform.query(
           `UPDATE institute SET ${set} WHERE id = $1

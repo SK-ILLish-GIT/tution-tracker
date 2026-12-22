@@ -212,7 +212,9 @@ export function TeacherHome({ name }: { name: string }) {
               {nextLater && laterBatch && (
                 <p className="mt-1 text-sm">
                   Next up: {laterBatch.name},{' '}
-                  <span className="inline-block">{weekdayTime(nextLater[1], timeZone, 'long')}</span>
+                  <span className="inline-block">
+                    {weekdayTime(nextLater[1], timeZone, 'long')}
+                  </span>
                 </p>
               )}
             </div>

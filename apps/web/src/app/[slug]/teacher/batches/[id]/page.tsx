@@ -102,15 +102,22 @@ export default function BatchDetail() {
   }, [request, id]);
 
   useEffect(() => {
-    if (user && user.role !== 'teacher' && user.role !== 'admin') router.replace(`/${slug}/teacher`);
+    if (user && user.role !== 'teacher' && user.role !== 'admin')
+      router.replace(`/${slug}/teacher`);
     else void load();
   }, [load, user, router, slug]);
 
   useEffect(() => {
     if (!editing || user?.role !== 'admin') return;
-    request<{ teachers: { id: string; fullName: string; role: string; alsoTeaches: boolean; status: string }[] }>(
-      '/teachers',
-    )
+    request<{
+      teachers: {
+        id: string;
+        fullName: string;
+        role: string;
+        alsoTeaches: boolean;
+        status: string;
+      }[];
+    }>('/teachers')
       .then((r) =>
         setTeachers(
           r.teachers

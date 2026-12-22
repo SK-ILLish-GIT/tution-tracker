@@ -52,9 +52,11 @@ async function classInProgress(t: ApprovedTeacher = teacher, n = 3): Promise<Set
   const sessionId = sessions[0].id as string;
   // Some tests move a second class back two days; these students already attended then.
   await ctx.db.platform.query('UPDATE enrollment SET joined_on = $1 WHERE batch_id = $2', [
-    addDays(todayIst(), -3), batchId,
+    addDays(todayIst(), -3),
+    batchId,
   ]);
-  await setTimes(sessionId, "now() - interval '10 minutes'", "now() + interval '50 minutes'");
+  // Backdating by a few minutes can put the class on yesterday's roster just after midnight.
+  await setTimes(sessionId, 'now()', "now() + interval '1 hour'");
   return { batchId, sessionId, students };
 }
 
@@ -79,7 +81,8 @@ describe('historical attendance', () => {
     const [late, former, left] = students;
     await setTimes(sessionId, "now() - interval '2 days'", "now() - interval '47 hours'");
     await ctx.db.platform.query('UPDATE enrollment SET joined_on = $1 WHERE id = $2', [
-      todayIst(), late!.enrollmentId,
+      todayIst(),
+      late!.enrollmentId,
     ]);
     await ctx.db.platform.query(
       `UPDATE enrollment SET status = 'withdrawn', left_on = CASE WHEN id = $1 THEN $3::date ELSE $4::date END
@@ -91,9 +94,16 @@ describe('historical attendance', () => {
       marks: [{ enrollmentId: late!.enrollmentId, status: 'present' }],
     });
     expect(invalid.json().error.code).toBe('NOT_IN_BATCH');
-    const approved = await call('POST', `/sessions/${sessionId}/checkin/approve-all`, teacher.token);
+    const approved = await call(
+      'POST',
+      `/sessions/${sessionId}/checkin/approve-all`,
+      teacher.token,
+    );
     expect(approved.json().roster).toMatchObject([{ studentId: former!.id, status: 'absent' }]);
-    const marks = await ctx.db.platform.query('SELECT enrollment_id FROM attendance WHERE session_id = $1', [sessionId]);
+    const marks = await ctx.db.platform.query(
+      'SELECT enrollment_id FROM attendance WHERE session_id = $1',
+      [sessionId],
+    );
     expect(marks.rows).toEqual([{ enrollment_id: former!.enrollmentId }]);
   });
 
@@ -101,8 +111,14 @@ describe('historical attendance', () => {
     const { sessionId, students } = await classInProgress(teacher, 1);
     const student = students[0]!;
     await call('POST', `/sessions/${sessionId}/checkin/approve-all`, teacher.token);
-    await ctx.db.platform.query("UPDATE enrollment SET joined_on = joined_on - 250 WHERE id = $1", [student.enrollmentId]);
-    await setTimes(sessionId, "now() - interval '240 days'", "now() - interval '239 days 23 hours'");
+    await ctx.db.platform.query('UPDATE enrollment SET joined_on = joined_on - 250 WHERE id = $1', [
+      student.enrollmentId,
+    ]);
+    await setTimes(
+      sessionId,
+      "now() - interval '240 days'",
+      "now() - interval '239 days 23 hours'",
+    );
     const day = addDays(todayIst(), -240);
     expect((await call('GET', '/me/attendance', student.token)).json().history).toEqual([]);
     const res = await call('GET', `/me/attendance?month=${day.slice(0, 7)}`, student.token);

@@ -10,6 +10,7 @@
 import pg from 'pg';
 import { runMigrations } from '../src/db/migrate.js';
 import { hashPassword } from '../src/security.js';
+import { requireLocalDatabase } from './local-database.js';
 
 export const LOAD_PASSWORD = 'load-test-password-1';
 export const loadUrls = {
@@ -25,6 +26,9 @@ export const loadUrls = {
 const TEACHERS = 50;
 const STUDENTS_PER_TEACHER = 200;
 const BATCHES_PER_TEACHER = 4;
+
+// Both load:seed --reset and load:run write data. Neither may target hosted data.
+requireLocalDatabase(loadUrls, 'attendance_load');
 
 async function ensureDatabase(): Promise<void> {
   const url = new URL(loadUrls.admin);

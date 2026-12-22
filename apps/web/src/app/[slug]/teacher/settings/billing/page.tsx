@@ -47,8 +47,10 @@ interface Billing {
   readOnly: { reason: 'manual' | 'overdue' } | null;
 }
 
-const teachersText = (n: number | null) => (n === null ? 'Any number of teachers' : `${n} teacher${n === 1 ? '' : 's'}`);
-const studentsText = (n: number | null) => (n === null ? 'Any number of students' : `Up to ${n} students`);
+const teachersText = (n: number | null) =>
+  n === null ? 'Any number of teachers' : `${n} teacher${n === 1 ? '' : 's'}`;
+const studentsText = (n: number | null) =>
+  n === null ? 'Any number of students' : `Up to ${n} students`;
 
 function Meter({ label, used, max }: { label: string; used: number; max: number | null }) {
   const pct = max ? Math.min(100, Math.round((used / max) * 100)) : 0;
@@ -63,7 +65,10 @@ function Meter({ label, used, max }: { label: string; used: number; max: number 
       </div>
       {max !== null && (
         <div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden>
-          <div className={cn('h-1.5 rounded-full', pct >= 90 ? 'bg-warning' : 'bg-primary')} style={{ width: `${pct}%` }} />
+          <div
+            className={cn('h-1.5 rounded-full', pct >= 90 ? 'bg-warning' : 'bg-primary')}
+            style={{ width: `${pct}%` }}
+          />
         </div>
       )}
     </div>
@@ -117,7 +122,10 @@ export default function BillingPage() {
       <h1 className="text-2xl font-semibold">Billing</h1>
 
       {data?.readOnly && (
-        <p role="status" className="rounded-md bg-[var(--warn-bg)] px-4 py-3 text-sm text-[var(--warn)]">
+        <p
+          role="status"
+          className="rounded-md bg-[var(--warn-bg)] px-4 py-3 text-sm text-[var(--warn)]"
+        >
           {data.readOnly.reason === 'overdue'
             ? 'Your tuition is read-only because a platform invoice is more than 30 days overdue. Once it is paid, you can make changes again.'
             : `Your tuition was made read-only by the ${APP_NAME} team. Please contact us.`}
@@ -140,19 +148,31 @@ export default function BillingPage() {
                     ? `${formatMoney(current.monthlyPrice)} a month`
                     : ''
                   : 'Choose a plan below. Until you do, you are billed on the cheapest plan that fits.'}
-                {data.thisMonth.customPrice !== null && ` Your agreed price is ${formatMoney(data.thisMonth.customPrice)} a month.`}
+                {data.thisMonth.customPrice !== null &&
+                  ` Your agreed price is ${formatMoney(data.thisMonth.customPrice)} a month.`}
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Meter label="Students" used={data.usage.students} max={current?.maxStudents ?? null} />
-              <Meter label="Teachers" used={data.usage.teachers} max={current?.maxTeachers ?? null} />
+              <Meter
+                label="Students"
+                used={data.usage.students}
+                max={current?.maxStudents ?? null}
+              />
+              <Meter
+                label="Teachers"
+                used={data.usage.teachers}
+                max={current?.maxTeachers ?? null}
+              />
             </div>
             <p className="text-xs text-muted-foreground">
               {data.thisMonth.billed ? (
                 data.thisMonth.estimatedAmount === null ? (
                   'Your tuition is bigger than our standard plans, so we will agree a price with you.'
                 ) : (
-                  <>If this month ended now you would be billed {formatMoney(data.thisMonth.estimatedAmount)}.</>
+                  <>
+                    If this month ended now you would be billed{' '}
+                    {formatMoney(data.thisMonth.estimatedAmount)}.
+                  </>
                 )
               ) : (
                 <>Your first month is free. Billing starts on {formatDate(data.billingStartsOn)}.</>
@@ -174,14 +194,22 @@ export default function BillingPage() {
                     .map((p) => {
                       const mine = p.plan === data.chosenPlan;
                       return (
-                        <Card key={p.plan} className={cn('flex flex-col p-4', mine && 'border-2 border-primary')}>
+                        <Card
+                          key={p.plan}
+                          className={cn('flex flex-col p-4', mine && 'border-2 border-primary')}
+                        >
                           <div className="flex items-center justify-between">
                             <span className="font-medium">{p.plan}</span>
-                            {mine && <Check className="h-4 w-4 text-primary" aria-label="Your plan" />}
+                            {mine && (
+                              <Check className="h-4 w-4 text-primary" aria-label="Your plan" />
+                            )}
                           </div>
                           <div className="mt-1 text-xl font-semibold">
                             {p.monthlyPrice === null ? '—' : formatMoney(p.monthlyPrice)}
-                            <span className="text-xs font-normal text-muted-foreground"> a month</span>
+                            <span className="text-xs font-normal text-muted-foreground">
+                              {' '}
+                              a month
+                            </span>
                           </div>
                           <div className="mt-1 flex-1 text-sm text-muted-foreground">
                             {studentsText(p.maxStudents)}
@@ -195,7 +223,13 @@ export default function BillingPage() {
                             disabled={mine || !p.fits || busy !== null}
                             onClick={() => void choose(p)}
                           >
-                            {mine ? 'Your plan' : !p.fits ? 'Too small for you' : busy === p.plan ? 'Saving…' : 'Choose'}
+                            {mine
+                              ? 'Your plan'
+                              : !p.fits
+                                ? 'Too small for you'
+                                : busy === p.plan
+                                  ? 'Saving…'
+                                  : 'Choose'}
                           </Button>
                         </Card>
                       );
@@ -207,8 +241,8 @@ export default function BillingPage() {
             <Card className="p-4">
               <div className="font-medium">Custom</div>
               <p className="text-sm text-muted-foreground">
-                Bigger than our largest plan, or something special in mind? Talk to us and we will set a plan and price
-                that suits you.
+                Bigger than our largest plan, or something special in mind? Talk to us and we will
+                set a plan and price that suits you.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" asChild>
@@ -217,7 +251,9 @@ export default function BillingPage() {
                   </a>
                 </Button>
                 <Button size="sm" variant="outline" asChild>
-                  <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} custom plan`)}`}>
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} custom plan`)}`}
+                  >
                     <Mail className="h-4 w-4" /> Email {SUPPORT_EMAIL}
                   </a>
                 </Button>
@@ -250,11 +286,18 @@ export default function BillingPage() {
                                   : 'bg-warning/15 text-warning',
                           )}
                         >
-                          {inv.status === 'paid' ? 'Paid' : inv.status === 'void' ? 'Cancelled' : inv.overdue ? 'Overdue' : 'Due'}
+                          {inv.status === 'paid'
+                            ? 'Paid'
+                            : inv.status === 'void'
+                              ? 'Cancelled'
+                              : inv.overdue
+                                ? 'Overdue'
+                                : 'Due'}
                         </span>
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {inv.activeStudents} student{inv.activeStudents === 1 ? '' : 's'} · due {formatDate(inv.dueDate)}
+                        {inv.activeStudents} student{inv.activeStudents === 1 ? '' : 's'} · due{' '}
+                        {formatDate(inv.dueDate)}
                       </div>
                     </div>
                     <div className="font-medium">{formatMoney(inv.amount)}</div>
@@ -263,7 +306,8 @@ export default function BillingPage() {
               </Card>
             )}
             <p className="text-xs text-muted-foreground">
-              To pay an invoice, pay the {APP_NAME} team directly. They record the payment and the invoice shows as Paid.
+              To pay an invoice, pay the {APP_NAME} team directly. They record the payment and the
+              invoice shows as Paid.
             </p>
           </section>
         </>

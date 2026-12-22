@@ -39,7 +39,10 @@ export function ClassesScreen() {
   const todayIso = dateKey(timeZone);
   const raw = params.get('date');
   const selected =
-    raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) && Number.isFinite(Date.parse(raw)) && addDays(raw, 0) === raw
+    raw &&
+    /^\d{4}-\d{2}-\d{2}$/.test(raw) &&
+    Number.isFinite(Date.parse(raw)) &&
+    addDays(raw, 0) === raw
       ? raw
       : todayIso;
   const days = weekOf(selected);
@@ -127,9 +130,7 @@ export function ClassesScreen() {
         })}
       </ol>
 
-      <h2 className="text-xl">
-        {dayLabel(selected)}
-      </h2>
+      <h2 className="text-xl">{dayLabel(selected)}</h2>
       {holidays
         .filter((h) => h.date === selected)
         .map((h) => (
@@ -153,7 +154,9 @@ export function ClassesScreen() {
       {items === null ? (
         <Skeleton className="h-32 w-full rounded-xl" />
       ) : dayItems.length === 0 ? (
-        <p className="clay-card bg-lavender p-6 text-center text-sm font-bold">No classes on this day.</p>
+        <p className="clay-card bg-lavender p-6 text-center text-sm font-bold">
+          No classes on this day.
+        </p>
       ) : (
         <ul className="space-y-4">
           {dayItems.map((s) => {

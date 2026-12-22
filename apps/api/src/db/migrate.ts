@@ -2,12 +2,13 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { connectionConfig } from './connection.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
 
 /** Applies pending SQL migrations in filename order, each in its own transaction. */
 export async function runMigrations(connectionString: string): Promise<string[]> {
-  const client = new pg.Client({ connectionString });
+  const client = new pg.Client(connectionConfig(connectionString));
   await client.connect();
   const applied: string[] = [];
   try {

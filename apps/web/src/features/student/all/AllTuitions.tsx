@@ -133,7 +133,8 @@ export function AllTuitions() {
                       {c.batchName}
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {c.tuition}{c.timezone !== timeZone ? ` · ${c.timezone}` : ''}
+                      {c.tuition}
+                      {c.timezone !== timeZone ? ` · ${c.timezone}` : ''}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">

@@ -5,8 +5,9 @@ const schema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().default(4000),
     ADMIN_DATABASE_URL: z.string().optional(),
-    DATABASE_URL: z.string(),
-    PLATFORM_DATABASE_URL: z.string(),
+    DATABASE_URL: z.string().min(1),
+    PLATFORM_DATABASE_URL: z.string().min(1),
+    DATABASE_CA_CERT: z.string().trim().optional(),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     WEB_ORIGIN: z.string().default('http://localhost:3000'),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().default(10),
@@ -14,6 +15,8 @@ const schema = z
     REFRESH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(600),
     /** Most database connections the API holds for tenant requests (Postgres must allow at least this many). */
     DB_POOL_MAX: z.coerce.number().int().min(2).max(100).default(10),
+    // Only enable when all API traffic comes from the private Railway web proxy.
+    TRUST_RAILWAY_EDGE: z.enum(['true', 'false']).default('false'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     /**
      * Whether to believe X-Forwarded-For. Leave it false unless the API sits behind a reverse proxy
@@ -29,26 +32,35 @@ const schema = z
       ),
     /** Look new passwords up in the Pwned Passwords range API. Defaults to on in production. */
     BREACHED_PASSWORD_CHECK: z.enum(['true', 'false']).optional(),
-    MAIL_TRANSPORT: z.enum(['log', 'smtp']).default('log'),
+    MAIL_TRANSPORT: z.enum(['log', 'smtp', 'resend']).default('log'),
     SMTP_URL: z.string().optional(),
+    RESEND_API_KEY: z.string().trim().optional(),
     MAIL_FROM: z.string().default('Tuitioni <no-reply@localhost>'),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV !== 'production') return;
     const problem = (path: string, message: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message });
+    if (env.MAIL_TRANSPORT === 'resend') {
+      if (!env.RESEND_API_KEY) problem('RESEND_API_KEY', 'Required for Resend');
+      const sender = env.MAIL_FROM.match(/<([^<>]+)>$/)?.[1] ?? env.MAIL_FROM;
+      if (!z.string().email().safeParse(sender).success)
+        problem('MAIL_FROM', 'Set a sender address on a verified Resend domain');
+    }
+    if (env.NODE_ENV !== 'production') return;
     if (/change-?me|dev-only|test-secret|example|secret-secret/i.test(env.JWT_SECRET)) {
       problem('JWT_SECRET', 'Looks like a placeholder. Generate one with: openssl rand -hex 32');
     }
-    if (!env.WEB_ORIGIN.startsWith('https://')) {
-      problem('WEB_ORIGIN', 'Must be an https:// origin in production');
+    if (
+      !URL.canParse(env.WEB_ORIGIN) ||
+      !env.WEB_ORIGIN.startsWith('https://') ||
+      new URL(env.WEB_ORIGIN).origin !== env.WEB_ORIGIN
+    ) {
+      problem('WEB_ORIGIN', 'Use the public HTTPS origin without a path or trailing slash');
     }
-    if (env.MAIL_TRANSPORT !== 'smtp' || !env.SMTP_URL) {
-      problem(
-        'MAIL_TRANSPORT',
-        'Production needs MAIL_TRANSPORT=smtp and SMTP_URL, or password reset emails go nowhere',
-      );
-    }
+    if (env.MAIL_TRANSPORT === 'log')
+      problem('MAIL_TRANSPORT', 'Production requires smtp or resend for password reset emails');
+    if (env.MAIL_TRANSPORT === 'smtp' && !env.SMTP_URL)
+      problem('SMTP_URL', 'Required for SMTP in production');
   })
   .transform((env) => ({
     ...env,

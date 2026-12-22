@@ -52,7 +52,9 @@ export function InvoicesTab({ refreshKey, onChanged }: { refreshKey: number; onC
   }, [load, refreshKey]);
 
   async function voidInvoice(inv: Invoice) {
-    const reason = prompt(`Cancel ${inv.institute.name}'s bill for ${monthLabel(inv.period)}? Reason:`);
+    const reason = prompt(
+      `Cancel ${inv.institute.name}'s bill for ${monthLabel(inv.period)}? Reason:`,
+    );
     if (!reason?.trim()) return;
     try {
       await request(`/platform/invoices/${inv.id}/void`, { body: { reason: reason.trim() } });
@@ -99,7 +101,10 @@ export function InvoicesTab({ refreshKey, onChanged }: { refreshKey: number; onC
               key={inv.id}
               heading={
                 <>
-                  <Link href={`/platform/tuitions/${inv.institute.id}`} className="font-medium hover:underline">
+                  <Link
+                    href={`/platform/tuitions/${inv.institute.id}`}
+                    className="font-medium hover:underline"
+                  >
                     {inv.institute.name}
                   </Link>
                   <span className="text-sm text-muted-foreground">{monthLabel(inv.period)}</span>
@@ -127,7 +132,11 @@ export function InvoicesTab({ refreshKey, onChanged }: { refreshKey: number; onC
                         Cancel bill
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setPaying(paying === inv.id ? null : inv.id)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPaying(paying === inv.id ? null : inv.id)}
+                    >
                       Record payment
                     </Button>
                   </>
@@ -141,7 +150,11 @@ export function InvoicesTab({ refreshKey, onChanged }: { refreshKey: number; onC
                   onCancel={() => setPaying(null)}
                   onDone={(restored) => {
                     setPaying(null);
-                    toast.success(restored ? `Payment recorded. ${inv.institute.name} can make changes again.` : 'Payment recorded');
+                    toast.success(
+                      restored
+                        ? `Payment recorded. ${inv.institute.name} can make changes again.`
+                        : 'Payment recorded',
+                    );
                     onChanged();
                   }}
                 />
@@ -153,13 +166,23 @@ export function InvoicesTab({ refreshKey, onChanged }: { refreshKey: number; onC
 
       {data && pages > 1 && (
         <div className="flex items-center justify-between">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
             Previous
           </Button>
           <span className="text-sm text-muted-foreground">
             Page {page} of {pages}
           </span>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
             Next
           </Button>
         </div>

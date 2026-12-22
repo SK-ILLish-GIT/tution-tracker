@@ -103,8 +103,10 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
   const write = [tenantGuard, staffOnly, approvedOnly];
 
   // A student's fee terms (custom fee, discount, note) are fee matters: only the side that handles fees.
-  const feeTermsAllowed = (request: { user: { role: string }; tenant: { feesHandledBy: string } | null }) =>
-    request.user.role === request.tenant?.feesHandledBy;
+  const feeTermsAllowed = (request: {
+    user: { role: string };
+    tenant: { feesHandledBy: string } | null;
+  }) => request.user.role === request.tenant?.feesHandledBy;
 
   app.get('/batches/:id/enrollments', { preHandler: read }, async (request) => {
     const { id } = idParams.parse(request.params);
@@ -312,7 +314,10 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
         )
       ).rows[0]!.today;
       if (before.joined_on !== today)
-        throw conflict('TOO_LATE', 'Only an enrollment made today can be undone. Withdraw the student instead');
+        throw conflict(
+          'TOO_LATE',
+          'Only an enrollment made today can be undone. Withdraw the student instead',
+        );
       await c.query('SELECT 1 FROM invoice WHERE enrollment_id = $1 FOR UPDATE', [id]);
       const used = await c.query(
         `SELECT 1 FROM attendance WHERE enrollment_id = $1
@@ -324,8 +329,14 @@ export async function enrollmentRoutes(app: FastifyInstance): Promise<void> {
       );
       if (used.rowCount)
         throw conflict('IN_USE', 'Attendance or payments already exist, so this cannot be undone');
-      await c.query("UPDATE invoice SET status = 'void' WHERE enrollment_id = $1 AND status <> 'void'", [id]);
-      await c.query("UPDATE enrollment SET status = 'withdrawn', left_on = joined_on WHERE id = $1", [id]);
+      await c.query(
+        "UPDATE invoice SET status = 'void' WHERE enrollment_id = $1 AND status <> 'void'",
+        [id],
+      );
+      await c.query(
+        "UPDATE enrollment SET status = 'withdrawn', left_on = joined_on WHERE id = $1",
+        [id],
+      );
       await audit(c, {
         instituteId: tenantId,
         actorId: request.user.sub,

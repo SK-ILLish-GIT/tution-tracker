@@ -323,7 +323,9 @@ export function BatchClassesTab({
         <SheetContent side="bottom" className="mx-auto max-w-lg rounded-t-2xl">
           <SheetHeader>
             <SheetTitle>Extra class</SheetTitle>
-            <SheetDescription>A one-off class for this batch. Times use {timeZone}.</SheetDescription>
+            <SheetDescription>
+              A one-off class for this batch. Times use {timeZone}.
+            </SheetDescription>
           </SheetHeader>
           <form onSubmit={addExtra} className="mt-4 space-y-4">
             <div className="space-y-1.5">

@@ -21,10 +21,14 @@ export async function joinRequestRoutes(app: FastifyInstance): Promise<void> {
     );
     if (rows.length === 0) return { requests: [] };
     // Their names and phone numbers live on the profile, outside any tuition.
-    const people = await app.db.platform.query<{ id: string; full_name: string; email: string; phone: string | null }>(
-      'SELECT id, full_name, email, phone FROM person WHERE id = ANY($1::uuid[])',
-      [rows.map((r) => r.person_id)],
-    );
+    const people = await app.db.platform.query<{
+      id: string;
+      full_name: string;
+      email: string;
+      phone: string | null;
+    }>('SELECT id, full_name, email, phone FROM person WHERE id = ANY($1::uuid[])', [
+      rows.map((r) => r.person_id),
+    ]);
     const by = new Map(people.rows.map((p) => [p.id, p]));
     return {
       requests: rows.map((r) => ({
@@ -66,7 +70,10 @@ export async function joinRequestRoutes(app: FastifyInstance): Promise<void> {
       });
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw conflict('EMAIL_TAKEN', 'A different student with this email is already in your tuition');
+        throw conflict(
+          'EMAIL_TAKEN',
+          'A different student with this email is already in your tuition',
+        );
       }
       throw err;
     }

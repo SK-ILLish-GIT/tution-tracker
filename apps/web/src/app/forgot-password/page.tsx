@@ -61,7 +61,14 @@ export default function ForgotPasswordPage() {
       footer={back}
     >
       <form onSubmit={onSubmit} className="space-y-4">
-        <AuthField label="Email" name="email" type="email" required autoComplete="username" placeholder="you@example.com" />
+        <AuthField
+          label="Email"
+          name="email"
+          type="email"
+          required
+          autoComplete="username"
+          placeholder="you@example.com"
+        />
         <AuthError message={error} />
         <Button className="w-full" disabled={busy}>
           {busy ? 'Sending…' : 'Send reset link'}

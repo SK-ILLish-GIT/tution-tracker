@@ -50,7 +50,10 @@ function toPlans(slabs: ApiSlab[]): Plan[] {
         })),
       };
     })
-    .sort((a, b) => Number(a.teachers || 9999) - Number(b.teachers || 9999) || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        Number(a.teachers || 9999) - Number(b.teachers || 9999) || a.name.localeCompare(b.name),
+    );
 }
 
 /** Each option starts where the one before it ended, so only the upper limit is typed. */
@@ -93,7 +96,9 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
   const patchOption = (i: number, j: number, patch: Partial<Option>) =>
     setPlans((list) =>
       list!.map((p, idx) =>
-        idx === i ? { ...p, options: p.options.map((o, k) => (k === j ? { ...o, ...patch } : o)) } : p,
+        idx === i
+          ? { ...p, options: p.options.map((o, k) => (k === j ? { ...o, ...patch } : o)) }
+          : p,
       ),
     );
 
@@ -110,9 +115,14 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
             s.monthlyPrice === undefined,
         )
       ) {
-        throw new Error('Check each plan: a name, whole numbers for teachers and students, and a price in rupees.');
+        throw new Error(
+          'Check each plan: a name, whole numbers for teachers and students, and a price in rupees.',
+        );
       }
-      const res = await request<{ slabs: ApiSlab[] }>('/platform/slabs', { method: 'PUT', body: { slabs } });
+      const res = await request<{ slabs: ApiSlab[] }>('/platform/slabs', {
+        method: 'PUT',
+        body: { slabs },
+      });
       setPlans(toPlans(res.slabs));
       toast.success('Plans saved. Bills already sent keep their price.');
       onSaved();
@@ -140,9 +150,9 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
       )}
 
       <p className="text-sm text-muted-foreground">
-        Each option is a plan a tuition can choose, such as Solo Basic or Team Pro. A tuition that has not chosen one is
-        billed on the cheapest option that fits. Anything bigger than every option is custom: set its price on the tuition’s
-        page.
+        Each option is a plan a tuition can choose, such as Solo Basic or Team Pro. A tuition that
+        has not chosen one is billed on the cheapest option that fits. Anything bigger than every
+        option is custom: set its price on the tuition’s page.
       </p>
 
       {plans && (
@@ -151,11 +161,21 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
             <Card key={i} className="space-y-3 p-4">
               <div className="flex flex-wrap items-end gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor={`pn-${i}`} className="text-xs">Plan family</Label>
-                  <Input id={`pn-${i}`} value={p.name} onChange={(e) => patchPlan(i, { name: e.target.value })} className="w-36" required />
+                  <Label htmlFor={`pn-${i}`} className="text-xs">
+                    Plan family
+                  </Label>
+                  <Input
+                    id={`pn-${i}`}
+                    value={p.name}
+                    onChange={(e) => patchPlan(i, { name: e.target.value })}
+                    className="w-36"
+                    required
+                  />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`pt-${i}`} className="text-xs">Teachers up to</Label>
+                  <Label htmlFor={`pt-${i}`} className="text-xs">
+                    Teachers up to
+                  </Label>
                   <Input
                     id={`pt-${i}`}
                     type="number"
@@ -182,7 +202,9 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
                 {p.options.map((o, j) => (
                   <div key={j} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
                     <div className="space-y-1.5">
-                      <Label htmlFor={`ol-${i}-${j}`} className="text-xs">Name</Label>
+                      <Label htmlFor={`ol-${i}-${j}`} className="text-xs">
+                        Name
+                      </Label>
                       <Input
                         id={`ol-${i}-${j}`}
                         placeholder="Basic"
@@ -191,7 +213,9 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor={`om-${i}-${j}`} className="text-xs">Students up to</Label>
+                      <Label htmlFor={`om-${i}-${j}`} className="text-xs">
+                        Students up to
+                      </Label>
                       <Input
                         id={`om-${i}-${j}`}
                         type="number"
@@ -202,7 +226,9 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor={`op-${i}-${j}`} className="text-xs">₹ a month</Label>
+                      <Label htmlFor={`op-${i}-${j}`} className="text-xs">
+                        ₹ a month
+                      </Label>
                       <Input
                         id={`op-${i}-${j}`}
                         type="number"
@@ -229,7 +255,9 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => patchPlan(i, { options: [...p.options, { label: '', max: '', price: '' }] })}
+                  onClick={() =>
+                    patchPlan(i, { options: [...p.options, { label: '', max: '', price: '' }] })
+                  }
                 >
                   <Plus className="h-4 w-4" /> Add an option
                 </Button>
@@ -240,7 +268,12 @@ export function SlabsTab({ refreshKey, onSaved }: { refreshKey: number; onSaved(
             <Button
               type="button"
               variant="outline"
-              onClick={() => setPlans((list) => [...list!, { name: '', teachers: '', options: [{ label: '', max: '', price: '' }] }])}
+              onClick={() =>
+                setPlans((list) => [
+                  ...list!,
+                  { name: '', teachers: '', options: [{ label: '', max: '', price: '' }] },
+                ])
+              }
             >
               Add a plan
             </Button>

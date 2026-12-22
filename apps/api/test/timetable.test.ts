@@ -27,15 +27,20 @@ beforeAll(async () => {
 afterAll(() => ctx.close());
 
 const range = (token: string, from: string, to: string) =>
-  ctx.app.inject({ method: 'GET', url: `/api/v1/sessions/range?from=${from}&to=${to}`, headers: bearer(token) });
+  ctx.app.inject({
+    method: 'GET',
+    url: `/api/v1/sessions/range?from=${from}&to=${to}`,
+    headers: bearer(token),
+  });
 
 describe('timetable range', () => {
   it('resolves local extra classes across DST and refuses a nonexistent wall time', async () => {
     const admin = await createPlatformAdmin(ctx);
     const teacher = await approvedTeacher(ctx, admin.token);
-    await ctx.db.platform.query("UPDATE institute SET timezone = 'America/New_York' WHERE id = $1", [
-      teacher.instituteId,
-    ]);
+    await ctx.db.platform.query(
+      "UPDATE institute SET timezone = 'America/New_York' WHERE id = $1",
+      [teacher.instituteId],
+    );
     const batch = await createBatch(ctx, teacher.token, { schedule: [] });
     const extra = (date: string, startTime: string) =>
       ctx.app.inject({
@@ -52,7 +57,9 @@ describe('timetable range', () => {
     expect(winter.json().session.startsAt).toBe('2027-03-14T04:30:00.000Z');
     expect(summer.json().session.startsAt).toBe('2027-03-15T03:30:00.000Z');
     const day = await range(teacher.token, '2027-03-14', '2027-03-14');
-    expect(day.json().sessions).toMatchObject([{ day: '2027-03-14', id: summer.json().session.id }]);
+    expect(day.json().sessions).toMatchObject([
+      { day: '2027-03-14', id: summer.json().session.id },
+    ]);
   });
 
   it('lists this workspace’s classes in the range, grouped by local day', async () => {
@@ -88,7 +95,11 @@ describe('students not in a batch, and the profile', () => {
     });
     expect(un.json().students.map((x: { id: string }) => x.id)).toContain(stu.id);
 
-    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batches = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/batches',
+      headers: bearer(t.token),
+    });
     const batchId = batches.json().batches[0].id as string;
     await ctx.app.inject({
       method: 'POST',
@@ -126,23 +137,54 @@ describe('students not in a batch, and the profile', () => {
 
 describe('batch overview', () => {
   it('returns next class, money owed and low-attendance count per batch, for this workspace only', async () => {
-    const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches/overview', headers: bearer(t.token) });
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/batches/overview',
+      headers: bearer(t.token),
+    });
     expect(res.statusCode).toBe(200);
-    const list = res.json().batches as { id: string; nextClassAt: string | null; dueAmount: number; lowAttendanceCount: number }[];
+    const list = res.json().batches as {
+      id: string;
+      nextClassAt: string | null;
+      dueAmount: number;
+      lowAttendanceCount: number;
+    }[];
     expect(list.length).toBeGreaterThan(0);
-    expect(list[0]).toMatchObject({ dueAmount: expect.any(Number), lowAttendanceCount: expect.any(Number) });
-    const mine = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
-    const ids = mine.json().batches.map((b: { id: string }) => b.id).sort();
+    expect(list[0]).toMatchObject({
+      dueAmount: expect.any(Number),
+      lowAttendanceCount: expect.any(Number),
+    });
+    const mine = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/batches',
+      headers: bearer(t.token),
+    });
+    const ids = mine
+      .json()
+      .batches.map((b: { id: string }) => b.id)
+      .sort();
     expect(list.map((b) => b.id).sort()).toEqual(ids);
     const s = await newStudent(ctx, t.slug);
-    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/batches/overview', headers: bearer(s.token) })).statusCode).toBe(403);
+    expect(
+      (
+        await ctx.app.inject({
+          method: 'GET',
+          url: '/api/v1/batches/overview',
+          headers: bearer(s.token),
+        })
+      ).statusCode,
+    ).toBe(403);
   });
 });
 
 describe('range for one batch', () => {
   it('allows up to 92 days for a single batch and filters to it', async () => {
     const today = todayIst();
-    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batches = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/batches',
+      headers: bearer(t.token),
+    });
     const batchId = batches.json().batches[0].id as string;
     const res = await ctx.app.inject({
       method: 'GET',
@@ -163,13 +205,22 @@ describe('range for one batch', () => {
 describe('undoing an enrollment', () => {
   const unassigned = async () =>
     (
-      (await ctx.app.inject({ method: 'GET', url: '/api/v1/students?unassigned=true', headers: bearer(t.token) })).json()
-        .students as { id: string }[]
+      (
+        await ctx.app.inject({
+          method: 'GET',
+          url: '/api/v1/students?unassigned=true',
+          headers: bearer(t.token),
+        })
+      ).json().students as { id: string }[]
     ).map((s) => s.id);
 
   it('puts a just-enrolled student back on the waiting list and cancels the invoice', async () => {
     const stu = await newStudent(ctx, t.slug);
-    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batches = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/batches',
+      headers: bearer(t.token),
+    });
     const batchId = batches.json().batches[0].id as string;
     const enr = await ctx.app.inject({
       method: 'POST',
@@ -180,19 +231,39 @@ describe('undoing an enrollment', () => {
     const enrollmentId = enr.json().enrollment.id as string;
     expect(await unassigned()).not.toContain(stu.id);
 
-    const undo = await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(t.token), payload: {} });
+    const undo = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/enrollments/${enrollmentId}/undo`,
+      headers: bearer(t.token),
+      payload: {},
+    });
     expect(undo.statusCode).toBe(200);
     expect(await unassigned()).toContain(stu.id);
-    const inv = await ctx.app.inject({ method: 'GET', url: `/api/v1/invoices?studentId=${stu.id}`, headers: bearer(t.token) });
+    const inv = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/invoices?studentId=${stu.id}`,
+      headers: bearer(t.token),
+    });
     expect(inv.json().invoices.every((i: { status: string }) => i.status === 'void')).toBe(true);
     expect(
-      (await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(t.token), payload: {} })).statusCode,
+      (
+        await ctx.app.inject({
+          method: 'POST',
+          url: `/api/v1/enrollments/${enrollmentId}/undo`,
+          headers: bearer(t.token),
+          payload: {},
+        })
+      ).statusCode,
     ).toBe(400);
   });
 
   it('refuses once money has been recorded, and for students', async () => {
     const stu = await newStudent(ctx, t.slug);
-    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batches = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/batches',
+      headers: bearer(t.token),
+    });
     const batchId = batches.json().batches[0].id as string;
     const enr = await ctx.app.inject({
       method: 'POST',
@@ -201,15 +272,36 @@ describe('undoing an enrollment', () => {
       payload: { studentId: stu.id },
     });
     const enrollmentId = enr.json().enrollment.id as string;
-    const inv = await ctx.app.inject({ method: 'GET', url: `/api/v1/invoices?studentId=${stu.id}`, headers: bearer(t.token) });
+    const inv = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/invoices?studentId=${stu.id}`,
+      headers: bearer(t.token),
+    });
     const invoiceId = inv.json().invoices[0]?.id as string | undefined;
     if (invoiceId) {
-      await ctx.app.inject({ method: 'POST', url: `/api/v1/invoices/${invoiceId}/payments`, headers: bearer(t.token), payload: { amount: 100, method: 'cash' } });
-      const res = await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(t.token), payload: {} });
+      await ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1/invoices/${invoiceId}/payments`,
+        headers: bearer(t.token),
+        payload: { amount: 100, method: 'cash' },
+      });
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1/enrollments/${enrollmentId}/undo`,
+        headers: bearer(t.token),
+        payload: {},
+      });
       expect(res.statusCode).toBe(409);
     }
     expect(
-      (await ctx.app.inject({ method: 'POST', url: `/api/v1/enrollments/${enrollmentId}/undo`, headers: bearer(stu.token), payload: {} })).statusCode,
+      (
+        await ctx.app.inject({
+          method: 'POST',
+          url: `/api/v1/enrollments/${enrollmentId}/undo`,
+          headers: bearer(stu.token),
+          payload: {},
+        })
+      ).statusCode,
     ).toBe(403);
   });
 });
@@ -217,7 +309,11 @@ describe('undoing an enrollment', () => {
 describe('student attendance summary', () => {
   it('returns the streak, the warning level and the shared teacher contact', async () => {
     const stu = await newStudent(ctx, t.slug);
-    const batches = await ctx.app.inject({ method: 'GET', url: '/api/v1/batches', headers: bearer(t.token) });
+    const batches = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/batches',
+      headers: bearer(t.token),
+    });
     const batchId = batches.json().batches[0].id as string;
     const enr = await ctx.app.inject({
       method: 'POST',
@@ -241,10 +337,20 @@ describe('student attendance summary', () => {
         [t.instituteId, s.rows[0]!.id, enrollmentId, marks[i]],
       );
     }
-    await ctx.db.platform.query("UPDATE institute SET contact_phone = '9876500000' WHERE id = $1", [t.instituteId]);
-    const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/me/attendance', headers: bearer(stu.token) });
+    await ctx.db.platform.query("UPDATE institute SET contact_phone = '9876500000' WHERE id = $1", [
+      t.instituteId,
+    ]);
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/me/attendance',
+      headers: bearer(stu.token),
+    });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ streak: 3, warnBelow: 75, teacher: { phone: '9876500000' } });
+    expect(res.json()).toMatchObject({
+      streak: 3,
+      warnBelow: 75,
+      teacher: { phone: '9876500000' },
+    });
     expect(res.json().batches[0]).toMatchObject({ present: 3, absent: 1 });
     const hist = res.json().history as { status: string; batchId: string }[];
     expect(hist.map((h) => h.status)).toEqual(['absent', 'present', 'present', 'present']);

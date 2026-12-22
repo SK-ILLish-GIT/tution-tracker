@@ -97,7 +97,14 @@ const invoicesOf = async (t: ApprovedTeacher) =>
     remaining: number;
     status: string;
     dueDate: string;
-    slab: { name: string; label: string; plan: string; maxTeachers: number | null; minStudents: number; maxStudents: number | null } | null;
+    slab: {
+      name: string;
+      label: string;
+      plan: string;
+      maxTeachers: number | null;
+      minStudents: number;
+      maxStudents: number | null;
+    } | null;
   }[];
 
 describe('slabs', () => {
@@ -114,7 +121,9 @@ describe('slabs', () => {
   });
 
   it('lets a plan stop short, since anything bigger is custom', () => {
-    expect(validateSlabs([{ name: 'Solo', maxTeachers: 1, minStudents: 1, maxStudents: 10 }])).toBeNull();
+    expect(
+      validateSlabs([{ name: 'Solo', maxTeachers: 1, minStudents: 1, maxStudents: 10 }]),
+    ).toBeNull();
   });
 
   it.each([
@@ -593,13 +602,21 @@ describe('plans', () => {
       );
       await billFirstMonth(solo.t);
       await billFirstMonth(team.t);
-      expect((await invoicesOf(solo.t))[0]).toMatchObject({ amount: 19900, slab: { name: 'Solo', maxStudents: 25 } });
-      expect((await invoicesOf(team.t))[0]).toMatchObject({ amount: 59900, slab: { name: 'Team', maxStudents: 100 } });
+      expect((await invoicesOf(solo.t))[0]).toMatchObject({
+        amount: 19900,
+        slab: { name: 'Solo', maxStudents: 25 },
+      });
+      expect((await invoicesOf(team.t))[0]).toMatchObject({
+        amount: 59900,
+        slab: { name: 'Team', maxStudents: 100 },
+      });
     });
   });
 
   it('holds back a tuition bigger than every plan until it has a custom price, then bills that', async () => {
-    const tiny = [{ name: 'Solo', maxTeachers: 1, minStudents: 1, maxStudents: 2, monthlyPrice: 10000 }];
+    const tiny = [
+      { name: 'Solo', maxTeachers: 1, minStudents: 1, maxStudents: 2, monthlyPrice: 10000 },
+    ];
     await withSlabs(tiny, async () => {
       const { t } = await teacherWithStudents(3);
       const listed = (await call('GET', '/platform/institutes', admin)).json().institutes as {
@@ -607,12 +624,17 @@ describe('plans', () => {
         needsPrice: boolean;
         slab: unknown;
       }[];
-      expect(listed.find((i) => i.id === t.instituteId)).toMatchObject({ needsPrice: true, slab: null });
+      expect(listed.find((i) => i.id === t.instituteId)).toMatchObject({
+        needsPrice: true,
+        slab: null,
+      });
       const held = await billFirstMonth(t);
       expect(held.created).toBe(0);
       expect(held.needsPrice).toHaveLength(1);
 
-      await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, { customPriceOverride: 123400 });
+      await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, {
+        customPriceOverride: 123400,
+      });
       expect((await billFirstMonth(t)).created).toBe(1);
       expect((await invoicesOf(t))[0]).toMatchObject({ amount: 123400, slab: null });
     });
@@ -621,9 +643,30 @@ describe('plans', () => {
 
 // A tuition chooses one named plan; its limits then hold.
 const NAMED = [
-  { name: 'Solo', label: 'Basic', maxTeachers: 1, minStudents: 1, maxStudents: 2, monthlyPrice: 10000 },
-  { name: 'Solo', label: 'Pro', maxTeachers: 1, minStudents: 3, maxStudents: 5, monthlyPrice: 20000 },
-  { name: 'Team', label: 'Basic', maxTeachers: 5, minStudents: 1, maxStudents: 10, monthlyPrice: 30000 },
+  {
+    name: 'Solo',
+    label: 'Basic',
+    maxTeachers: 1,
+    minStudents: 1,
+    maxStudents: 2,
+    monthlyPrice: 10000,
+  },
+  {
+    name: 'Solo',
+    label: 'Pro',
+    maxTeachers: 1,
+    minStudents: 3,
+    maxStudents: 5,
+    monthlyPrice: 20000,
+  },
+  {
+    name: 'Team',
+    label: 'Basic',
+    maxTeachers: 5,
+    minStudents: 1,
+    maxStudents: 10,
+    monthlyPrice: 30000,
+  },
 ];
 
 describe('choosing a plan', () => {
@@ -634,13 +677,22 @@ describe('choosing a plan', () => {
       const view = (await call('GET', '/institute/billing', t.adminToken)).json();
       expect(view.usage.students).toBe(0);
       expect(view.thisMonth.activeStudents).toBe(3);
-      const plan = await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Solo Basic' });
+      const plan = await call('POST', '/institute/billing/plan', t.adminToken, {
+        planName: 'Solo Basic',
+      });
       expect(plan.statusCode).toBe(200);
       const next = (await createBatch(ctx, t.token, { name: 'Next term' })).json().batch.id;
       for (const { studentId } of enrollments.slice(0, 2)) {
-        expect((await call('POST', `/batches/${next}/enrollments`, t.token, { studentId })).statusCode).toBe(201);
+        expect(
+          (await call('POST', `/batches/${next}/enrollments`, t.token, { studentId })).statusCode,
+        ).toBe(201);
       }
-      const over = await call('POST', `/enrollments/${enrollments[2]!.enrollmentId}/transfer`, t.token, { toBatchId: next });
+      const over = await call(
+        'POST',
+        `/enrollments/${enrollments[2]!.enrollmentId}/transfer`,
+        t.token,
+        { toBatchId: next },
+      );
       expect(over.json().error.code).toBe('PLAN_LIMIT');
     });
   });
@@ -662,9 +714,13 @@ describe('choosing a plan', () => {
   it('bills the plan the tuition chose, even when a cheaper one would fit', async () => {
     await withSlabs(NAMED, async () => {
       const { t } = await teacherWithStudents(2);
-      const chose = await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Solo Pro' });
+      const chose = await call('POST', '/institute/billing/plan', t.adminToken, {
+        planName: 'Solo Pro',
+      });
       expect(chose.statusCode).toBe(200);
-      expect((await call('GET', '/institute/billing', t.adminToken)).json().chosenPlan).toBe('Solo Pro');
+      expect((await call('GET', '/institute/billing', t.adminToken)).json().chosenPlan).toBe(
+        'Solo Pro',
+      );
       await billFirstMonth(t);
       expect((await invoicesOf(t))[0]).toMatchObject({ amount: 20000, slab: { plan: 'Solo Pro' } });
     });
@@ -673,11 +729,19 @@ describe('choosing a plan', () => {
   it('refuses a plan that is too small, an unknown plan, and anyone but the admin', async () => {
     await withSlabs(NAMED, async () => {
       const { t } = await teacherWithStudents(3);
-      const small = await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Solo Basic' });
+      const small = await call('POST', '/institute/billing/plan', t.adminToken, {
+        planName: 'Solo Basic',
+      });
       expect(small.statusCode).toBe(409);
       expect(small.json().error.code).toBe('PLAN_TOO_SMALL');
-      expect((await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Nope' })).statusCode).toBe(404);
-      expect((await call('POST', '/institute/billing/plan', t.token, { planName: 'Solo Pro' })).statusCode).toBe(403);
+      expect(
+        (await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Nope' }))
+          .statusCode,
+      ).toBe(404);
+      expect(
+        (await call('POST', '/institute/billing/plan', t.token, { planName: 'Solo Pro' }))
+          .statusCode,
+      ).toBe(403);
     });
   });
 
@@ -686,16 +750,30 @@ describe('choosing a plan', () => {
       const { t, batchId } = await teacherWithStudents(2);
       // Nothing chosen yet: no limit.
       const extra = await newStudent(ctx, t.slug);
-      expect((await call('POST', `/batches/${batchId}/enrollments`, t.token, { studentId: extra.id })).statusCode).toBe(201);
-      expect((await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Solo Pro' })).statusCode).toBe(200);
+      expect(
+        (await call('POST', `/batches/${batchId}/enrollments`, t.token, { studentId: extra.id }))
+          .statusCode,
+      ).toBe(201);
+      expect(
+        (await call('POST', '/institute/billing/plan', t.adminToken, { planName: 'Solo Pro' }))
+          .statusCode,
+      ).toBe(200);
 
       // 3 students now, Solo Pro allows 5.
       const s4 = await newStudent(ctx, t.slug);
       const s5 = await newStudent(ctx, t.slug);
       const s6 = await newStudent(ctx, t.slug);
-      expect((await call('POST', `/batches/${batchId}/enrollments`, t.token, { studentId: s4.id })).statusCode).toBe(201);
-      expect((await call('POST', `/batches/${batchId}/enrollments`, t.token, { studentId: s5.id })).statusCode).toBe(201);
-      const over = await call('POST', `/batches/${batchId}/enrollments`, t.token, { studentId: s6.id });
+      expect(
+        (await call('POST', `/batches/${batchId}/enrollments`, t.token, { studentId: s4.id }))
+          .statusCode,
+      ).toBe(201);
+      expect(
+        (await call('POST', `/batches/${batchId}/enrollments`, t.token, { studentId: s5.id }))
+          .statusCode,
+      ).toBe(201);
+      const over = await call('POST', `/batches/${batchId}/enrollments`, t.token, {
+        studentId: s6.id,
+      });
       expect(over.statusCode).toBe(409);
       expect(over.json().error).toMatchObject({ code: 'PLAN_LIMIT' });
       expect(over.json().error.message).toMatch(/Solo Pro plan allows 5 students/);
@@ -711,13 +789,35 @@ describe('choosing a plan', () => {
     await withSlabs(NAMED, async () => {
       const { t } = await teacherWithStudents(3);
       const row = async () =>
-        ((await call('GET', '/platform/institutes', admin)).json().institutes as { id: string; planName: string | null; overLimit: boolean }[]).find(
-          (i) => i.id === t.instituteId,
-        )!;
-      expect((await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, { planName: 'Nope' })).statusCode).toBe(404);
-      expect((await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, { planName: 'Solo Basic' })).statusCode).toBe(200);
+        (
+          (await call('GET', '/platform/institutes', admin)).json().institutes as {
+            id: string;
+            planName: string | null;
+            overLimit: boolean;
+          }[]
+        ).find((i) => i.id === t.instituteId)!;
+      expect(
+        (
+          await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, {
+            planName: 'Nope',
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, {
+            planName: 'Solo Basic',
+          })
+        ).statusCode,
+      ).toBe(200);
       expect(await row()).toMatchObject({ planName: 'Solo Basic', overLimit: true });
-      expect((await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, { planName: null })).statusCode).toBe(200);
+      expect(
+        (
+          await call('PATCH', `/platform/institutes/${t.instituteId}/subscription`, admin, {
+            planName: null,
+          })
+        ).statusCode,
+      ).toBe(200);
       expect(await row()).toMatchObject({ planName: null, overLimit: false });
     });
   });

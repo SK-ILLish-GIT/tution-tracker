@@ -77,21 +77,25 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // A new code stops the old one working, for a tuition whose code was shared too widely.
-  app.post('/settings/join-code/reset', { preHandler: [tenantGuard, adminOnly, approvedOnly] }, async (request) => {
-    const tenantId = request.tenant!.id;
-    return withTenant(app.db.app, tenantId, async (c) => {
-      const code = newJoinCode();
-      await c.query('UPDATE institute SET join_code = $2 WHERE id = $1', [tenantId, code]);
-      await audit(c, {
-        instituteId: tenantId,
-        actorId: request.user.sub,
-        entity: 'institute',
-        entityId: tenantId,
-        action: 'settings.join_code_reset',
+  app.post(
+    '/settings/join-code/reset',
+    { preHandler: [tenantGuard, adminOnly, approvedOnly] },
+    async (request) => {
+      const tenantId = request.tenant!.id;
+      return withTenant(app.db.app, tenantId, async (c) => {
+        const code = newJoinCode();
+        await c.query('UPDATE institute SET join_code = $2 WHERE id = $1', [tenantId, code]);
+        await audit(c, {
+          instituteId: tenantId,
+          actorId: request.user.sub,
+          entity: 'institute',
+          entityId: tenantId,
+          action: 'settings.join_code_reset',
+        });
+        return { joinCode: code };
       });
-      return { joinCode: code };
-    });
-  });
+    },
+  );
 
   app.patch('/settings', { preHandler: guard }, async (request) => {
     const body = patchBody.parse(request.body);
@@ -104,7 +108,10 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
       );
       const merged = { ...present(before[0]!), ...body };
       if (merged.seriousAttendancePct > merged.lowAttendancePct)
-        throw badRequest('INVALID_LEVELS', 'The serious level cannot be higher than the warning level');
+        throw badRequest(
+          'INVALID_LEVELS',
+          'The serious level cannot be higher than the warning level',
+        );
       if (keys.length > 0) {
         const sets = keys.map((k, i) => `${COLUMN_OF[k]} = $${i + 2}`).join(', ');
         await c.query(`UPDATE institute SET ${sets} WHERE id = $1`, [

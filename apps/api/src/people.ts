@@ -22,7 +22,8 @@ export interface PersonRecord {
   status: string;
 }
 
-const PERSON_COLUMNS = 'id, email, password_hash, full_name, phone, guardian_name, guardian_phone, status';
+const PERSON_COLUMNS =
+  'id, email, password_hash, full_name, phone, guardian_name, guardian_phone, status';
 
 /** Active profiles with this email (normally one). */
 export async function personsByEmail(platform: pg.Pool, email: string): Promise<PersonRecord[]> {
@@ -110,7 +111,10 @@ export async function whichMatch(rows: PersonRow[], password: string): Promise<P
 }
 
 /** The tuitions a person belongs to. */
-export async function membershipsOfPerson(platform: pg.Pool, personId: string): Promise<PersonRow[]> {
+export async function membershipsOfPerson(
+  platform: pg.Pool,
+  personId: string,
+): Promise<PersonRow[]> {
   const { rows } = await platform.query<PersonRow>(
     `${SELECT}
       WHERE u.person_id = $1 AND u.role = 'student' AND u.status = 'active' AND i.closed_at IS NULL

@@ -1,6 +1,15 @@
 'use client';
 
-import { BarChart3, History, LayoutDashboard, LogOut, Moon, Receipt, School, Sun } from 'lucide-react';
+import {
+  BarChart3,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Receipt,
+  School,
+  Sun,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -87,7 +96,13 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
             >
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
-            <Button variant="ghost" size="icon" className="md:hidden" aria-label="Sign out" onClick={signOut}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label="Sign out"
+              onClick={signOut}
+            >
               <LogOut className="h-4 w-4" />
             </Button>
           </div>

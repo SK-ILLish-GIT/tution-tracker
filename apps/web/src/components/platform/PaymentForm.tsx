@@ -35,14 +35,17 @@ export function PaymentForm({
     setBusy(true);
     setError(null);
     try {
-      const res = await request<{ workspaceRestored: boolean }>(`/platform/invoices/${invoiceId}/payments`, {
-        body: {
-          amount,
-          method,
-          reference: String(f.get('reference') ?? '') || undefined,
-          receivedOn: f.get('receivedOn'),
+      const res = await request<{ workspaceRestored: boolean }>(
+        `/platform/invoices/${invoiceId}/payments`,
+        {
+          body: {
+            amount,
+            method,
+            reference: String(f.get('reference') ?? '') || undefined,
+            receivedOn: f.get('receivedOn'),
+          },
         },
-      });
+      );
       onDone(res.workspaceRestored);
     } catch (err) {
       setError(describeError(err));
@@ -51,10 +54,21 @@ export function PaymentForm({
   }
 
   return (
-    <form onSubmit={submit} className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-muted/50 p-3 md:grid-cols-4">
+    <form
+      onSubmit={submit}
+      className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-muted/50 p-3 md:grid-cols-4"
+    >
       <div className="space-y-1.5">
         <Label htmlFor={`amt-${invoiceId}`}>Received (₹)</Label>
-        <Input id={`amt-${invoiceId}`} name="amount" type="number" min="0.01" step="0.01" required defaultValue={paiseToRupees(remaining)} />
+        <Input
+          id={`amt-${invoiceId}`}
+          name="amount"
+          type="number"
+          min="0.01"
+          step="0.01"
+          required
+          defaultValue={paiseToRupees(remaining)}
+        />
       </div>
       <div className="space-y-1.5">
         <Label>Method</Label>
@@ -74,7 +88,12 @@ export function PaymentForm({
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`on-${invoiceId}`}>Date</Label>
-        <Input id={`on-${invoiceId}`} name="receivedOn" type="date" defaultValue={dateKey(PLATFORM_ZONE)} />
+        <Input
+          id={`on-${invoiceId}`}
+          name="receivedOn"
+          type="date"
+          defaultValue={dateKey(PLATFORM_ZONE)}
+        />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`ref-${invoiceId}`}>Reference</Label>

@@ -42,8 +42,21 @@ export default function PlatformLogin() {
       subtitle="For the people who run the product, not for a tuition."
     >
       <form onSubmit={onSubmit} className="space-y-4">
-        <AuthField label="Email" name="email" type="email" required autoComplete="username" placeholder="you@example.com" />
-        <AuthField label="Password" name="password" type="password" required autoComplete="current-password" />
+        <AuthField
+          label="Email"
+          name="email"
+          type="email"
+          required
+          autoComplete="username"
+          placeholder="you@example.com"
+        />
+        <AuthField
+          label="Password"
+          name="password"
+          type="password"
+          required
+          autoComplete="current-password"
+        />
         <AuthError message={error} />
         <Button className="w-full" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}

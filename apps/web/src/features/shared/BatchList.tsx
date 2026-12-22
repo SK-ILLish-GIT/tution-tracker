@@ -34,7 +34,9 @@ export function BatchList({ slug, batches, nextClass, isTeacher }: Props) {
             {b.location && <div className={styles.hint}>{b.location}</div>}
           </div>
           <div className={styles.hint}>
-            {nextClass[b.id] ? `Next: ${formatSession(nextClass[b.id]!, timeZone)}` : 'No upcoming class'}
+            {nextClass[b.id]
+              ? `Next: ${formatSession(nextClass[b.id]!, timeZone)}`
+              : 'No upcoming class'}
             {isTeacher && <div>{b.activeStudents} students</div>}
           </div>
         </li>

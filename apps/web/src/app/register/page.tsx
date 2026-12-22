@@ -79,7 +79,12 @@ export default function RegisterPage() {
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <AuthField label="Your name" name="fullName" required autoComplete="name" />
-        <AuthField label="Tuition name" name="name" required hint="For example, Sharma Maths Classes." />
+        <AuthField
+          label="Tuition name"
+          name="name"
+          required
+          hint="For example, Sharma Maths Classes."
+        />
         <AuthField
           label="Tuition link"
           name="slug"
