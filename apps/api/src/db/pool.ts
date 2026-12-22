@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { connectionConfig } from './connection.js';
 
 // DATE columns stay 'YYYY-MM-DD' strings (no timezone shifting) and bigint (money in paise,
 // counts) becomes a number; both are safe at this app's scale.
@@ -15,13 +16,17 @@ export interface Db {
 
 export function createDb(
   urls: { app: string; platform: string },
-  pool: { appMax?: number; platformMax?: number } = {},
+  pool: { appMax?: number; platformMax?: number; ca?: string } = {},
 ): Db {
   // Platform-wide reports and date defaults use IST even on a UTC host.
   // Tuition-specific calendar dates use AT TIME ZONE institute.timezone.
   const options = '-c timezone=Asia/Kolkata';
-  const app = new pg.Pool({ connectionString: urls.app, max: pool.appMax ?? 10, options });
-  const platform = new pg.Pool({ connectionString: urls.platform, max: pool.platformMax ?? 3, options });
+  const app = new pg.Pool({ ...connectionConfig(urls.app, pool.ca), max: pool.appMax ?? 10, options });
+  const platform = new pg.Pool({
+    ...connectionConfig(urls.platform, pool.ca),
+    max: pool.platformMax ?? 3,
+    options,
+  });
   return {
     app,
     platform,
@@ -29,6 +34,26 @@ export function createDb(
       await Promise.all([app.end(), platform.end()]);
     },
   };
+}
+
+// A successful SELECT 1 alone doesn't establish that the two runtime URLs are safe
+// or that the database has been migrated. Check before starting any scheduled jobs.
+export async function verifyRuntimeRoles(db: Db): Promise<void> {
+  const [app, platform] = await Promise.all([
+    db.app.query<{ ok: boolean }>(
+      `SELECT current_user = 'attendance_app' AND row_security_active('app_user')
+          AND has_table_privilege('app_user', 'SELECT') AS ok`,
+    ),
+    db.platform.query<{ ok: boolean }>(
+      `SELECT current_user = 'attendance_platform' AND NOT row_security_active('app_user')
+          AND has_column_privilege('institute_subscription', 'plan_name', 'SELECT') AS ok`,
+    ),
+  ]);
+  if (!app.rows[0]?.ok || !platform.rows[0]?.ok) {
+    throw new Error(
+      'Check DATABASE_URL and PLATFORM_DATABASE_URL: expected separate Tuitioni roles and RLS',
+    );
+  }
 }
 
 /**

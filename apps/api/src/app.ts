@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { isIP } from 'node:net';
 import { ZodError } from 'zod';
 import { isBreachedPassword } from './breached.js';
 import type { Config } from './config.js';
@@ -74,7 +75,17 @@ export async function buildApp(config: Config, db: Db, deps: Deps = {}): Promise
   await app.register(cors, { origin: config.WEB_ORIGIN, credentials: true });
   await app.register(cookie);
   await app.register(jwt, { secret: config.JWT_SECRET });
-  await app.register(rateLimit, { global: false });
+  await app.register(rateLimit, {
+    global: false,
+    keyGenerator(request) {
+      // Railway sets X-Real-IP at its edge. The Next.js rewrite preserves that header.
+      const client = request.headers['x-real-ip'];
+      if (config.TRUST_RAILWAY_EDGE === 'true' && typeof client === 'string' && isIP(client)) {
+        return client;
+      }
+      return request.ip;
+    },
+  });
 
   app.setErrorHandler((err, request, reply) => {
     if (err instanceof AppError) {

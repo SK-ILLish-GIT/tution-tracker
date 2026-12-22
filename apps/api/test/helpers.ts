@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
 import { buildApp, type Deps } from '../src/app.js';
-import type { Mailer } from '../src/mail.js';
 import { loadConfig } from '../src/config.js';
 import { createDb, type Db } from '../src/db/pool.js';
 import { hashPassword } from '../src/security.js';
@@ -24,11 +23,11 @@ export async function startApp(
     JWT_SECRET: 'test-secret-test-secret-test-secret-123',
     AUTH_RATE_LIMIT_MAX: '1000',
     ...overrides.env,
+    // Use the in-memory outbox with Fastify logging disabled, never a real mail provider.
+    MAIL_TRANSPORT: 'log',
   });
   const db = createDb({ app: config.DATABASE_URL, platform: config.PLATFORM_DATABASE_URL });
-  // Tests never send real email: mail goes to an in-memory outbox (ctx.app.mailer.outbox).
-  const mailer: Mailer = { outbox: [], send: async (m) => void mailer.outbox!.push(m) };
-  const app = await buildApp(config, db, { mailer, ...overrides.deps });
+  const app = await buildApp(config, db, overrides.deps);
   await app.ready();
   return {
     app,

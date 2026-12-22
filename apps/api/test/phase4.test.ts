@@ -395,7 +395,7 @@ describe('attendance reports and CSV exports', () => {
     const sessions = (await call('GET', `/batches/${batchId}/sessions`, t.token)).json().sessions;
     const sessionId = sessions[0].id as string;
     await ctx.db.platform.query(
-      "UPDATE session SET starts_at = now() - interval '10 minutes', ends_at = now() + interval '50 minutes' WHERE id = $1",
+      "UPDATE session SET starts_at = now(), ends_at = now() + interval '1 hour' WHERE id = $1",
       [sessionId],
     );
     await call('PUT', `/sessions/${sessionId}/attendance`, t.token, {

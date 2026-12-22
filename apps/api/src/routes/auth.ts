@@ -377,14 +377,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         return { email: user.email, token: `${institute.id}.${raw}` };
       });
       if (issued) {
-        const link = `${app.config.WEB_ORIGIN}/reset-password?token=${issued.token}`;
         // Not awaited: the answer must not reveal, by taking longer, that an email was sent.
         app.mailer
-          .send({
-            to: issued.email,
-            subject: `Reset your ${institute.name} password`,
-            text: `Someone asked to reset the password for your ${institute.name} account.\n\nChoose a new password here (the link works once, for one hour):\n${link}\n\nIf this was not you, ignore this email. Your password has not changed.`,
-          })
+          .sendPasswordReset(issued.email, issued.token, institute.name)
           .catch((err) => request.log.error(err, 'reset email failed'));
       }
     };
@@ -407,13 +402,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
              VALUES ($1, $2, now() + interval '1 hour')`,
             [person.id, sha256(raw)],
           );
-          const link = `${app.config.WEB_ORIGIN}/reset-password?token=p.${raw}`;
           app.mailer
-            .send({
-              to: person.email,
-              subject: 'Reset your Tuitioni password',
-              text: `Someone asked to reset the password for your Tuitioni profile.\n\nChoose a new password here (the link works once, for one hour):\n${link}\n\nIf this was not you, ignore this email. Your password has not changed.`,
-            })
+            .sendPasswordReset(person.email, `p.${raw}`)
             .catch((err) => request.log.error(err, 'reset email failed'));
         }
       }

@@ -117,6 +117,10 @@ Web on http://localhost:3000, API on http://localhost:4000. The web app proxies 
 
 **Local demo:** After migrations, run `pnpm --filter @attendance/api demo:seed`. This creates an approved `flow-test` workspace with teachers, students, batches, attendance and fees. Running it again skips the existing demo. Sign in at `/login` with `admin@flowtest.test` or `meena.iyer@flowtest.example.com` (Institute), or `aarav.sharma@flowtest.example.com` (Student). The script prints the shared demo password.
 
+## Railway deployment
+
+Follow the [Railway and Supabase release guide](docs/11-operations.md#railway-and-supabase). The [API](ops/railway/api.env.example) and [web](ops/railway/web.env.example) templates contain no hosted credentials. Fill in secrets only on the appropriate service, never in Git.
+
 ## Checks
 
 ```bash
@@ -125,7 +129,7 @@ pnpm typecheck
 pnpm test        # API integration tests; needs the test database (see below)
 ```
 
-Tests rebuild the `attendance_test` database from the migrations on every run. They connect with the same non-superuser roles the app uses, so the cross-tenant isolation tests exercise real row-level security. Override connections with `TEST_ADMIN_DATABASE_URL`, `TEST_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL`.
+Tests rebuild the local `attendance_test` database from the migrations on every run. They connect with the same non-superuser roles the app uses, so the cross-tenant isolation tests exercise real row-level security. Override local connections with `TEST_ADMIN_DATABASE_URL`, `TEST_DATABASE_URL`, `TEST_PLATFORM_DATABASE_URL` (loopback host, database `attendance_test`, no query parameters).
 
 ### Playwright browser tests
 
@@ -150,7 +154,7 @@ Every tenant table has `institute_id` and a row-level-security policy tied to th
 
 ## Known gaps in Phase 0
 
-- Password reset and email verification need an email provider (not chosen yet).
-- Passwords are checked for length and a short common-password list; a breached-password lookup is still to do.
+- Password reset uses Resend or SMTP. Email verification is not implemented.
+- Breached-password checks default to on in production.
 - The `docker compose` path was written but not run on the author's machine (Docker required a company sign-in); the tests and app were run against a local Postgres 14 instead.
 - Super-admin routes have no refresh token (8-hour access token held in `sessionStorage`).

@@ -54,7 +54,8 @@ async function classInProgress(t: ApprovedTeacher = teacher, n = 3): Promise<Set
   await ctx.db.platform.query('UPDATE enrollment SET joined_on = $1 WHERE batch_id = $2', [
     addDays(todayIst(), -3), batchId,
   ]);
-  await setTimes(sessionId, "now() - interval '10 minutes'", "now() + interval '50 minutes'");
+  // Backdating by a few minutes can put the class on yesterday's roster just after midnight.
+  await setTimes(sessionId, 'now()', "now() + interval '1 hour'");
   return { batchId, sessionId, students };
 }
 

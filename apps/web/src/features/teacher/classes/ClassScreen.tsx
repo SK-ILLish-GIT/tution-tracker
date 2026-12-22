@@ -111,9 +111,11 @@ export function ClassScreen() {
     setBusy(true);
     try {
       setView(await request<View>(path, { method, body }));
+      return true;
     } catch (err) {
       toast.error(describeError(err));
       await load();
+      return false;
     } finally {
       setBusy(false);
     }
@@ -164,8 +166,9 @@ export function ClassScreen() {
 
   async function finish() {
     setSheet(null);
-    await act(`/sessions/${id}/checkin/approve-all`, 'POST');
-    toast.success('Attendance saved');
+    if (await act(`/sessions/${id}/checkin/approve-all`, 'POST')) {
+      toast.success('Attendance saved');
+    }
   }
 
   const showBar = markable && !session.listApproved;

@@ -160,9 +160,25 @@ test('teacher schedules and marks a local midnight class; student sees it on the
   const present = page.getByRole('button', { name: 'Present: Test Student' });
   await present.click();
   await expect(present).toHaveAttribute('aria-pressed', 'true');
+  await page.route(
+    '**/checkin/approve-all',
+    (route) => route.fulfill({
+      status: 503,
+      json: { error: { code: 'UNAVAILABLE', message: 'Could not finish the class' } },
+    }),
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Finish', exact: true }).click();
+  await page.getByRole('button', { name: 'Approve and finish' }).click();
+  await expect(page.getByText('Could not finish the class')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Finish', exact: true })).toBeEnabled();
+  await expect(page.getByText('Attendance saved')).not.toBeVisible();
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
   await page.getByRole('button', { name: 'Approve and finish' }).click();
   await expect(page.getByText('Attendance saved')).toBeVisible();
+  await page.reload();
+  await expect(present).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Finish', exact: true })).toHaveCount(0);
 
   const student = await browser.newPage();
   await student.clock.setFixedTime(new Date(`${day}T00:05:00+05:45`));
