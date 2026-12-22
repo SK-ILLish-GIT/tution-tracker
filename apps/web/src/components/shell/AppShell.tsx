@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { SessionLoading, SessionRecovery } from '@/components/auth/SessionLoading';
 import { Brand } from '@/components/Brand';
+import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { APP_NAME } from '@/lib/config';
 import { basePath, isStaff } from '@/lib/paths';
@@ -36,6 +38,41 @@ function Banners() {
   );
 }
 
+// A student following a link to another tuition may need to switch before the page can load.
+function OpenTuition({ slug }: { slug: string }) {
+  const { switchTuition } = useAuth();
+  const router = useRouter();
+  const started = useRef(false);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (started.current || retryAt !== null) return;
+    started.current = true;
+    switchTuition(slug).catch((err) => {
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+        router.replace(`/login?workspace=${slug}`);
+      } else {
+        started.current = false;
+        setRetryAt(err instanceof ApiError ? (err.retryAt ?? 0) : 0);
+      }
+    });
+  }, [retryAt, router, slug, switchTuition]);
+
+  return retryAt === null ? (
+    <SessionLoading />
+  ) : (
+    <SessionRecovery retryAt={retryAt} onRetry={() => setRetryAt(null)} />
+  );
+}
+
+function Redirect({ to }: { to: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(to);
+  }, [router, to]);
+  return <SessionLoading />;
+}
+
 // Shell for every signed-in screen: sign-in gate, sidebar (computer), bottom bar (phone), header.
 export function AppShell({
   area,
@@ -46,48 +83,21 @@ export function AppShell({
 }) {
   const { slug } = useParams<{ slug: string }>();
   const pathname = usePathname();
-  const router = useRouter();
-  const { loading, user, institute, switchTuition } = useAuth();
-  const tried = useRef<string | null>(null);
-  // Admin and teacher share the staff area; what they see depends on the view they are in.
-  const inArea = area === 'student' ? user?.role === 'student' : isStaff(user?.role);
-
-  useEffect(() => {
-    if (loading) return;
-    if (!user) return void router.replace(`/login?workspace=${slug}`);
-    // A profile that is not in any tuition has no workspace to show: send it to its own page.
-    if (user.role === 'person') return void router.replace('/me');
-    if (institute?.slug !== slug) {
-      // A student who follows a link into another of their own tuitions is moved there, not signed out.
-      if (user.role === 'student') {
-        if (tried.current !== slug) {
-          tried.current = slug;
-          switchTuition(slug).catch(() => router.replace(`/login?workspace=${slug}`));
-        }
-      } else {
-        router.replace(`/login?workspace=${slug}`);
-      }
-      return;
-    }
-    if (!inArea) router.replace(basePath(slug, user.role));
-  }, [loading, user, institute, slug, inArea, router, switchTuition]);
-
-  if (
-    loading ||
-    !user ||
-    user.role === 'person' ||
-    !institute ||
-    institute.slug !== slug ||
-    !inArea
-  ) {
-    return (
-      <main className="mx-auto max-w-5xl p-6">
-        <p role="status">Loading…</p>
-      </main>
+  const { loading, user, institute } = useAuth();
+  if (loading) return <SessionLoading />;
+  const login = `/login?workspace=${slug}`;
+  if (!user) return <Redirect to={login} />;
+  if (user.role === 'person') return <Redirect to="/me" />;
+  if (!institute || institute.slug !== slug) {
+    return user.role === 'student' ? (
+      <OpenTuition key={slug} slug={slug} />
+    ) : (
+      <Redirect to={login} />
     );
   }
 
   const base = basePath(slug, user.role);
+  if (isStaff(user.role) !== (area === 'staff')) return <Redirect to={base} />;
   const items = NAV[user.role];
   const tabs = items.filter((i) => i.tab);
 

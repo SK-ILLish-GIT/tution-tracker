@@ -5,6 +5,7 @@ import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { SessionLoading } from '@/components/auth/SessionLoading';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -42,11 +43,7 @@ export function MeShell({ children }: { children: React.ReactNode }) {
   }, [loading, user, institute, router]);
 
   if (loading || !user || user.role === 'teacher' || user.role === 'admin') {
-    return (
-      <main className="mx-auto max-w-lg p-6">
-        <p role="status">Loading…</p>
-      </main>
-    );
+    return <SessionLoading />;
   }
   const dark = mounted && resolvedTheme === 'dark';
   return (

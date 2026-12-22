@@ -265,7 +265,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(201).send(await personSession(reply, person));
   });
 
-  app.post('/auth/refresh', limit, async (request, reply) => {
+  const refreshLimit = {
+    config: { rateLimit: { max: app.config.REFRESH_RATE_LIMIT_MAX, timeWindow: '1 minute' } },
+  };
+  app.post('/auth/refresh', refreshLimit, async (request, reply) => {
     const cookie = request.cookies[REFRESH_COOKIE_NAME];
     if (cookie?.startsWith('p.')) {
       const personId = await rotatePersonRefresh(app.db.platform, cookie.slice(2));
