@@ -1,9 +1,15 @@
 const apiOrigin = process.env.API_ORIGIN ?? 'http://localhost:4000';
 const isProduction = process.env.NODE_ENV === 'production';
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const connectSources = ["'self'"];
+if (supabaseUrl) {
+  const { origin, protocol } = new URL(supabaseUrl);
+  if (protocol === 'https:') connectSources.push(origin, origin.replace(/^https:/, 'wss:'));
+}
 
 // Browser protections sent with every page. The content policy only applies to a production build:
 // the development server needs inline and eval'd scripts for hot reloading.
-//  - Pages load only their own scripts, styles, images and API calls, nothing from other sites.
+//  - Only the configured Supabase project may receive cross-origin API and realtime connections.
 //  - 'unsafe-inline' is needed because the framework writes inline scripts and the theme script
 //    runs before first paint; replacing both with nonces is a later improvement.
 //  - Nobody may put the app in a frame (clickjacking), and forms can only post back to the app.
@@ -13,7 +19,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self'",
+  `connect-src ${connectSources.join(' ')}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
